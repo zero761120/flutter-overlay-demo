@@ -12,6 +12,7 @@ import 'package:flutter_accessibility_service/flutter_accessibility_service.dart
 import 'package:flutter_accessibility_service/gesture_description.dart';
 import 'package:flutter_accessibility_service/screen_capture.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import 'package:overlay_demo/findbombs.dart';
 import 'package:overlay_demo/l10n/app_localizations.dart';
 import 'package:overlay_demo/meowdoku.dart';
 import 'package:path_provider/path_provider.dart';
@@ -761,8 +762,9 @@ class _FloatingBallState extends State<FloatingBall>
   String? _lastFromApp;
   StreamSubscription<dynamic>? _sub;
 
-  /// 最近一次 MeowDoku 的盤面與答案。只留讀出來的結果（色塊、格子位置、每格有沒有貓）
-  /// ——截圖的像素讀完就丟，不落檔，也不留在記憶體裡。
+  /// 最近一次解題的盤面與答案（MeowDoku 或找炸彈，兩者規則相同、共用同一種盤面）。只留
+  /// 讀出來的結果（色塊、格子位置、每格有沒有貓／炸彈怪）——截圖的像素讀完就丟，不落檔，
+  /// 也不留在記憶體裡。
   MeowdokuBoard? _board;
   List<int>? _solution;
 
@@ -934,10 +936,13 @@ class _FloatingBallState extends State<FloatingBall>
     _report(label);
   }
 
-  // ── 解 MeowDoku ──
+  // ── 解 MeowDoku／找炸彈 ──
 
   Future<void> _solveMeowdoku() async {
-    final _Solved result = await _captureAndSolve();
+    // 先切 switching 再問前景，理由同 [_fillMeowdoku]：等待期間面板還點得到的話，再點一下
+    // 就會疊出第二次解題。
+    setState(() => _mode = _BallMode.switching);
+    final _Solved result = await _captureAndSolve(await _frontPackage());
     if (!mounted) return;
     await _presentSolved(
       result.error == null ? result.board : null,
@@ -949,9 +954,14 @@ class _FloatingBallState extends State<FloatingBall>
 
   /// 截圖、辨識、解題。解題與「幫點」共用。
   ///
+  /// [front] 是截圖前問到的前景 App：找炸彈的話用它的辨識，其餘（含問不到）照舊當成
+  /// MeowDoku。不兩種都試：兩邊的畫面風格相反，拿錯的辨識去讀只會得到「找不到盤面」，
+  /// 而照前景選，錯誤訊息才能針對那款遊戲講。
+  ///
   /// 呼叫前視窗可以是展開的面板或解答小卡，回來時一律停在 switching（什麼都不畫），
   /// 呼叫端要負責把它換成別的形態。
-  Future<_Solved> _captureAndSolve() async {
+  Future<_Solved> _captureAndSolve(String? front) async {
+    final bool findBombs = front == kFindBombsPackage;
     final AppLocalizations l10n = _l10n;
     // 面板與球都會被拍進去，而面板正好壓在盤面那個高度。展開時視窗是全螢幕、錨在
     // (0,0)，切到「什麼都不畫」就是一整片透明——直接拍，省掉先收合再拍那一輪搬移。
@@ -962,6 +972,8 @@ class _FloatingBallState extends State<FloatingBall>
     MeowdokuBoard? board;
     List<int>? solution;
     String? error;
+    bool itemMode = false;
+    Set<int> bonus = const <int>{};
     // 截圖是實體像素、視窗座標是 dp；解出盤面後要把小卡擺在盤面旁邊，得換算。
     double scale = 1;
     try {
@@ -969,12 +981,34 @@ class _FloatingBallState extends State<FloatingBall>
           await FlutterAccessibilityService.takeScreenshot();
       await _refreshScreen();
       scale = shot.width / _screen.width;
-      board = readMeowdokuBoard(
-        shot.pixels,
-        width: shot.width,
-        height: shot.height,
-        rowBytes: shot.rowBytes,
-      );
+      board = findBombs
+          ? readFindBombsBoard(
+              shot.pixels,
+              width: shot.width,
+              height: shot.height,
+              rowBytes: shot.rowBytes,
+            )
+          : readMeowdokuBoard(
+              shot.pixels,
+              width: shot.width,
+              height: shot.height,
+              rowBytes: shot.rowBytes,
+            );
+      // 像素讀完就丟，所以要趁現在看；只有幫點用得到。
+      if (findBombs) {
+        itemMode = findBombsItemModeOn(
+          shot.pixels,
+          width: shot.width,
+          height: shot.height,
+          rowBytes: shot.rowBytes,
+          board: board,
+        );
+        bonus = findBombsBonusRegions(
+          shot.pixels,
+          rowBytes: shot.rowBytes,
+          board: board,
+        );
+      }
       final List<List<int>> solutions = solveMeowdoku(board.regions);
       if (solutions.isEmpty) {
         error = l10n.solveNoSolution;
@@ -1005,12 +1039,34 @@ class _FloatingBallState extends State<FloatingBall>
           e.expected ?? 0,
         ),
       };
+    } on FindBombsReadException catch (e) {
+      error = switch (e.failure) {
+        FindBombsReadFailure.noGrid => l10n.solveNoGridFindBombs,
+        // 沒帶數字的是連格線都對不起來（間距不平均、找不到夠多條），不是行列數不同。
+        FindBombsReadFailure.gridMismatch =>
+          e.found == null
+              ? l10n.solveGridUnreadable
+              : l10n.solveGridMismatch(e.expected ?? 0, e.found ?? 0),
+        FindBombsReadFailure.regionMismatch => l10n.solveRegionCountMismatch(
+          e.found ?? 0,
+          e.expected ?? 0,
+        ),
+        FindBombsReadFailure.borderMismatch => l10n.solveBorderMismatch,
+      };
     } catch (e) {
       // 其餘例外（MissingPluginException、回傳型別不符…）也一定要正常回傳、讓呼叫端把
       // 視窗換掉：停在 switching 的話，全螢幕的透明視窗會吃掉所有點擊，看起來像整台卡死。
       error = l10n.screenshotFailed('$e');
     }
-    return (board: board, solution: solution, error: error, scale: scale);
+    return (
+      board: board,
+      solution: solution,
+      error: error,
+      scale: scale,
+      findBombs: findBombs,
+      itemMode: itemMode,
+      bonus: bonus,
+    );
   }
 
   /// 記下解題結果並換成小卡：[error] 有值時是錯誤小卡，否則是解答小卡。
@@ -1051,18 +1107,26 @@ class _FloatingBallState extends State<FloatingBall>
     // 要在截圖之前問：懸浮窗不可聚焦，這時的前景一定是使用者正在看的遊戲；等收合後才問，
     // 中間那半秒內按了 Home 的話，記下的就成了桌面，之後每一下都會比對通過。
     final String? front = await _frontPackage();
-    final _Solved shot = await _captureAndSolve();
+    final _Solved shot = await _captureAndSolve(front);
     if (!mounted) return;
     String? error = shot.error;
     if (error == null && !_sameRegions(shot.board!.regions, shownRegions)) {
       error = l10n.fillBoardChanged;
     }
+    // 找炸彈的透視道具按下後要再點一格才會用掉；這時點盤面，第一下會用掉道具、那格也沒
+    // 挖到。浪費道具，所以擋下來請使用者先取消。
+    if (error == null && shot.itemMode) error = l10n.fillItemMode;
     List<({int row, int col})> cells = const <({int row, int col})>[];
     if (error == null) {
       try {
         cells = planMeowdokuFill(shot.board!.cats, solution);
+        if (shot.findBombs) {
+          cells = orderFindBombsFill(cells, shot.board!, shot.bonus);
+        }
       } on MeowdokuWrongCatException catch (e) {
-        error = l10n.fillWrongCat(e.row + 1, e.col + 1);
+        error = shot.findBombs
+            ? l10n.fillWrongBomb(e.row + 1, e.col + 1)
+            : l10n.fillWrongCat(e.row + 1, e.col + 1);
       }
     }
     if (error != null) {
@@ -1083,22 +1147,24 @@ class _FloatingBallState extends State<FloatingBall>
     );
     int placed = 0;
     String? stopped;
+    // 中途停止的訊息裡，找炸彈說「已挖」、貓咪在哪裡說「已放」（ICU select 的值）。
+    final String game = shot.findBombs ? 'bombs' : 'cats';
     try {
       for (final ({int row, int col}) cell in cells) {
         // 同 [_startClicking]：主 App 關掉懸浮球時這裡收不到任何訊號，只能自己問。
         if (!await FlutterOverlayWindow.isActive()) {
-          stopped = l10n.logFillStopped(placed);
+          stopped = l10n.logFillStopped(placed, game);
           break;
         }
         // 問不到（沒有作用中視窗、遊戲沒在時限內回應…）就停：剛剛才透過同一個服務截過圖，
         // 不會是服務斷線，手勢照樣送得出去，不擋就等於防護整個關掉。
         final String? now = await _frontPackage();
         if (front == null || now == null) {
-          stopped = l10n.fillNoFront(placed);
+          stopped = l10n.fillNoFront(placed, game);
           break;
         }
         if (now != front) {
-          stopped = l10n.fillLeftApp(placed);
+          stopped = l10n.fillLeftApp(placed, game);
           break;
         }
         // 截圖與手勢都是螢幕的實體像素，格子中心可以直接拿來點。
@@ -1115,7 +1181,7 @@ class _FloatingBallState extends State<FloatingBall>
           // 外掛把「手勢被取消」跟「服務沒連上」都回成 false，分不出來。點擊進行中使用者
           // 碰到螢幕會取消注入中的手勢（實機：手指會；adb 注入的點擊連點 6 下都沒取消），
           // 而服務沒連上的話前面的截圖就會失敗，所以訊息不把重開服務當第一個建議。
-          stopped = l10n.fillCancelled(placed);
+          stopped = l10n.fillCancelled(placed, game);
           break;
         }
         placed++;
@@ -1127,7 +1193,10 @@ class _FloatingBallState extends State<FloatingBall>
       );
     }
     if (!mounted) return;
-    _report(stopped ?? l10n.logFilled(placed));
+    _report(
+      stopped ??
+          (shot.findBombs ? l10n.logFilledBombs(placed) : l10n.logFilled(placed)),
+    );
     // 球已經收回去了，原因當下看不到；放進面板，下次展開時看得到。
     if (stopped != null) setState(() => _clickError = stopped);
   }
@@ -1912,11 +1981,16 @@ class _PanelButton extends StatelessWidget {
 }
 
 /// [_FloatingBallState._captureAndSolve] 的結果：[error] 有值時 [board] / [solution] 不可信。
+/// [findBombs]：這次是照找炸彈辨識的；[itemMode]：找炸彈的道具模式開著（只有幫點會擋）；
+/// [bonus]：找炸彈限時獎勵還沒拿到的色塊（幫點排到最後挖）。
 typedef _Solved = ({
   MeowdokuBoard? board,
   List<int>? solution,
   String? error,
   double scale,
+  bool findBombs,
+  bool itemMode,
+  Set<int> bonus,
 });
 
 bool _sameRegions(List<List<int>> a, List<List<int>> b) =>

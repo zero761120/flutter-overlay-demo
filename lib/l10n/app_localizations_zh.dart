@@ -158,7 +158,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get allSteps => '全部步驟';
 
   @override
-  String get solveMeowdoku => '解題：貓咪在哪裡';
+  String get solveMeowdoku => '解題：貓咪在哪裡／找炸彈';
 
   @override
   String get solutionTitle => '解答';
@@ -184,6 +184,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get solveAmbiguous => '照辨識結果不只一組解，可能有格子讀錯了';
+
+  @override
+  String get solveNoGridFindBombs => '畫面上找不到找炸彈的盤面：要先按盤面中間的「開始」，而且盤面上沒有蓋著彈窗';
+
+  @override
+  String get solveGridUnreadable => '找到盤面，但數不出有幾格，請再試一次';
+
+  @override
+  String solveRegionCountMismatch(int found, int expected) {
+    return '色塊辨識有誤：分出 $found 個色塊，應該是 $expected 個';
+  }
+
+  @override
+  String get solveBorderMismatch => '色塊辨識有誤：有一條色塊的邊界讀錯了';
 
   @override
   String get screenshotNoAccess =>
@@ -225,22 +239,51 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String logFillStopped(int n) {
-    return '幫點中途停止：懸浮球被關掉了（已放 $n 隻）';
+  String fillWrongBomb(int row, int col) {
+    return '第 $row 行第 $col 列看起來已經挖出炸彈怪，但不在答案上——多半是讀錯了。確認盤面後再解一次';
   }
 
   @override
-  String fillLeftApp(int n) {
-    return '幫點中途停止：畫面換到別的 App 了（已放 $n 隻）';
+  String get fillItemMode => '道具還在使用中（道具鈕亮著）：先點一下那顆道具鈕取消，再重新解題、幫點，不然第一下會用掉道具';
+
+  @override
+  String logFilledBombs(int n) {
+    return '幫點完成：挖了 $n 隻炸彈怪';
   }
 
   @override
-  String fillCancelled(int n) {
-    return '幫點中途停止：有一下點擊被系統取消了（已放 $n 隻）。點擊進行中碰到螢幕可能會這樣；一直發生的話，到「設定 → 協助工具」把本 App 的服務關掉再開';
+  String logFillStopped(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '已挖 $n 隻',
+      'other': '已放 $n 隻',
+    });
+    return '幫點中途停止：懸浮球被關掉了（$_temp0）';
   }
 
   @override
-  String fillNoFront(int n) {
-    return '幫點停止：問不到目前前景是哪個 App，為了不點到別的地方先停下（已放 $n 隻）';
+  String fillLeftApp(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '已挖 $n 隻',
+      'other': '已放 $n 隻',
+    });
+    return '幫點中途停止：畫面換到別的 App 了（$_temp0）';
+  }
+
+  @override
+  String fillCancelled(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '已挖 $n 隻',
+      'other': '已放 $n 隻',
+    });
+    return '幫點中途停止：有一下點擊被系統取消了（$_temp0）。點擊進行中碰到螢幕可能會這樣；一直發生的話，到「設定 → 協助工具」把本 App 的服務關掉再開';
+  }
+
+  @override
+  String fillNoFront(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '已挖 $n 隻',
+      'other': '已放 $n 隻',
+    });
+    return '幫點停止：問不到目前前景是哪個 App，為了不點到別的地方先停下（$_temp0）';
   }
 }

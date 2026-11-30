@@ -160,7 +160,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get allSteps => 'All steps';
 
   @override
-  String get solveMeowdoku => 'Solve MeowDoku';
+  String get solveMeowdoku => 'Solve MeowDoku / Find Bombs';
 
   @override
   String get solutionTitle => 'Solution';
@@ -189,6 +189,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get solveAmbiguous =>
       'More than one solution for the board as read; a cell was likely misread';
+
+  @override
+  String get solveNoGridFindBombs =>
+      'No Find Bombs board on screen: press Start in the middle of the board first, and make sure no dialog covers it';
+
+  @override
+  String get solveGridUnreadable =>
+      'Found the board but couldn\'t count its cells; try again';
+
+  @override
+  String solveRegionCountMismatch(int found, int expected) {
+    return 'Regions misread: found $found regions, expected $expected';
+  }
+
+  @override
+  String get solveBorderMismatch =>
+      'Regions misread: a region border was read wrong';
 
   @override
   String get screenshotNoAccess =>
@@ -232,22 +249,52 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String logFillStopped(int n) {
-    return 'Fill-in stopped midway: the floating ball was closed ($n placed)';
+  String fillWrongBomb(int row, int col) {
+    return 'Row $row, column $col looks like a dug-up bomb monster, but that cell is not in the answer — most likely a misread. Check the board and solve again';
   }
 
   @override
-  String fillLeftApp(int n) {
-    return 'Fill-in stopped midway: another app came to the front ($n placed)';
+  String get fillItemMode =>
+      'An item is still active (its button is lit): tap that item button to cancel it, then solve and Fill again — otherwise the first tap would use up the item';
+
+  @override
+  String logFilledBombs(int n) {
+    return 'Fill-in done: dug up $n bomb monster(s)';
   }
 
   @override
-  String fillCancelled(int n) {
-    return 'Fill-in stopped midway: the system cancelled a tap ($n placed). Touching the screen while it taps may do this; if it keeps happening, turn this app\'s service off and on again in Settings → Accessibility';
+  String logFillStopped(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '$n dug up',
+      'other': '$n placed',
+    });
+    return 'Fill-in stopped midway: the floating ball was closed ($_temp0)';
   }
 
   @override
-  String fillNoFront(int n) {
-    return 'Fill-in stopped: couldn\'t tell which app is in front, so it stopped rather than tap somewhere else ($n placed)';
+  String fillLeftApp(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '$n dug up',
+      'other': '$n placed',
+    });
+    return 'Fill-in stopped midway: another app came to the front ($_temp0)';
+  }
+
+  @override
+  String fillCancelled(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '$n dug up',
+      'other': '$n placed',
+    });
+    return 'Fill-in stopped midway: the system cancelled a tap ($_temp0). Touching the screen while it taps may do this; if it keeps happening, turn this app\'s service off and on again in Settings → Accessibility';
+  }
+
+  @override
+  String fillNoFront(int n, String game) {
+    String _temp0 = intl.Intl.selectLogic(game, {
+      'bombs': '$n dug up',
+      'other': '$n placed',
+    });
+    return 'Fill-in stopped: couldn\'t tell which app is in front, so it stopped rather than tap somewhere else ($_temp0)';
   }
 }

@@ -359,7 +359,7 @@ abstract class AppLocalizations {
   /// No description provided for @solveMeowdoku.
   ///
   /// In zh, this message translates to:
-  /// **'解題：貓咪在哪裡'**
+  /// **'解題：貓咪在哪裡／找炸彈'**
   String get solveMeowdoku;
 
   /// No description provided for @solutionTitle.
@@ -403,6 +403,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'照辨識結果不只一組解，可能有格子讀錯了'**
   String get solveAmbiguous;
+
+  /// No description provided for @solveNoGridFindBombs.
+  ///
+  /// In zh, this message translates to:
+  /// **'畫面上找不到找炸彈的盤面：要先按盤面中間的「開始」，而且盤面上沒有蓋著彈窗'**
+  String get solveNoGridFindBombs;
+
+  /// No description provided for @solveGridUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'找到盤面，但數不出有幾格，請再試一次'**
+  String get solveGridUnreadable;
+
+  /// No description provided for @solveRegionCountMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'色塊辨識有誤：分出 {found} 個色塊，應該是 {expected} 個'**
+  String solveRegionCountMismatch(int found, int expected);
+
+  /// No description provided for @solveBorderMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'色塊辨識有誤：有一條色塊的邊界讀錯了'**
+  String get solveBorderMismatch;
 
   /// No description provided for @screenshotNoAccess.
   ///
@@ -464,29 +488,47 @@ abstract class AppLocalizations {
   /// **'幫點完成：放了 {n} 隻貓'**
   String logFilled(int n);
 
+  /// No description provided for @fillWrongBomb.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {row} 行第 {col} 列看起來已經挖出炸彈怪，但不在答案上——多半是讀錯了。確認盤面後再解一次'**
+  String fillWrongBomb(int row, int col);
+
+  /// No description provided for @fillItemMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'道具還在使用中（道具鈕亮著）：先點一下那顆道具鈕取消，再重新解題、幫點，不然第一下會用掉道具'**
+  String get fillItemMode;
+
+  /// No description provided for @logFilledBombs.
+  ///
+  /// In zh, this message translates to:
+  /// **'幫點完成：挖了 {n} 隻炸彈怪'**
+  String logFilledBombs(int n);
+
   /// No description provided for @logFillStopped.
   ///
   /// In zh, this message translates to:
-  /// **'幫點中途停止：懸浮球被關掉了（已放 {n} 隻）'**
-  String logFillStopped(int n);
+  /// **'幫點中途停止：懸浮球被關掉了（{game, select, bombs{已挖 {n} 隻} other{已放 {n} 隻}}）'**
+  String logFillStopped(int n, String game);
 
   /// No description provided for @fillLeftApp.
   ///
   /// In zh, this message translates to:
-  /// **'幫點中途停止：畫面換到別的 App 了（已放 {n} 隻）'**
-  String fillLeftApp(int n);
+  /// **'幫點中途停止：畫面換到別的 App 了（{game, select, bombs{已挖 {n} 隻} other{已放 {n} 隻}}）'**
+  String fillLeftApp(int n, String game);
 
   /// No description provided for @fillCancelled.
   ///
   /// In zh, this message translates to:
-  /// **'幫點中途停止：有一下點擊被系統取消了（已放 {n} 隻）。點擊進行中碰到螢幕可能會這樣；一直發生的話，到「設定 → 協助工具」把本 App 的服務關掉再開'**
-  String fillCancelled(int n);
+  /// **'幫點中途停止：有一下點擊被系統取消了（{game, select, bombs{已挖 {n} 隻} other{已放 {n} 隻}}）。點擊進行中碰到螢幕可能會這樣；一直發生的話，到「設定 → 協助工具」把本 App 的服務關掉再開'**
+  String fillCancelled(int n, String game);
 
   /// No description provided for @fillNoFront.
   ///
   /// In zh, this message translates to:
-  /// **'幫點停止：問不到目前前景是哪個 App，為了不點到別的地方先停下（已放 {n} 隻）'**
-  String fillNoFront(int n);
+  /// **'幫點停止：問不到目前前景是哪個 App，為了不點到別的地方先停下（{game, select, bombs{已挖 {n} 隻} other{已放 {n} 隻}}）'**
+  String fillNoFront(int n, String game);
 }
 
 class _AppLocalizationsDelegate
