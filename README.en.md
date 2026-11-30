@@ -324,7 +324,12 @@ Verified on 2026-11-30 on an Android 15 emulator set to the phone's 1096×2560 a
   while the X-ray Eye was active; a 9×9 where a cross had landed on an answer cell, dug anyway; a fresh
   10×10 with the stripes still showing, three stars; after the review fixes, one more 8×8 and a fresh
   10×10 (stripes along the top row), both filled to the end
-- **Not yet run on a real phone**
+- On the phone (Sony XQ-DQ72, Android 15, display in Display P3 by default): the first run had Fill
+  cut off by the timed-bonus celebration — the screenshot came back in P3 values and the stripes'
+  yellow went unrecognised (see the screenshot entry under "Locally patched third-party packages").
+  With the recognition thresholds widened to accept P3 values too, Fill on a fresh board with the
+  stripes still showing ran to the end without interruption, and MeowDoku still solved as before. All
+  screenshots converted to P3 also read correctly (the Find Bombs repo's checker, `--p3`)
 
 ## Before you use it
 
@@ -528,6 +533,19 @@ a file into the gallery and shows the system screenshot UI, so the app cannot re
 just captured. Failures are not swallowed but mapped to `NO_ACCESS` / `TOO_FREQUENT` /
 `SECURE_WINDOW` / `NOT_CONNECTED` / `UNSUPPORTED`, so the caller can say something actionable.
 The service XML has to declare `canTakeScreenshot`.
+
+Screenshot colour space (added 2026-11-30): the system hands over the screenshot in the display's
+colour space. The Sony's display runs in Display P3 by default, so the values came back as P3 —
+Find Bombs' main yellow 255,212,0 read as 248,214,72, its blue channel just across a recognition
+threshold, so the timed-bonus stripes went unseen and Fill was cut off by the celebration; the
+emulator is sRGB, so it only showed up on the phone. The plugin converts the pixels to sRGB when the
+system reports another colour space (only drawing onto an sRGB bitmap really converts; a plain copy
+or relabelling doesn't), **but no conversion happened on the Sony**: the values were P3, yet the
+system didn't report P3. What actually fixed the phone is that the recognition thresholds accept P3
+values too (the Find Bombs repo's checker converts every screenshot to P3 with `--p3`). It doesn't
+convert just because the display is wide-gamut: with the phone switched to its sRGB colour mode,
+that would convert wrongly. Every screenshot logs the reported colour space, and whether it was
+converted, under the `SCREENSHOT` logcat tag.
 
 The second is `getActiveWindowPackage`, which asks synchronously for the package of the window in
 front (`getRootInActiveWindow`). Fill uses it before every tap to make sure the user is still in
