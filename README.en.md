@@ -7,7 +7,8 @@ A Flutter spike for an Android floating ball (AssistiveTouch-like). Personal use
 The ball is draggable and snaps to the nearest edge on release (toggleable); while dragging, an X
 appears at the bottom — drop the ball on it (or fling it there) to close the whole app. Tapping
 the ball opens a menu with:
-set tap target, start/stop auto tap (300ms interval), screenshot, **solve MeowDoku** (with a Fill button that taps the answer in), **record a
+set tap target, start/stop auto tap (300ms interval), screenshot, **solve MeowDoku / Find Bombs** (MeowDoku and Find Bombs, which
+has the same rules; picked by the app in front, with a Fill button that taps the answer in), **record a
 flow**, clear recordings, back to app. Whatever the overlay does is reported back to the host app
 and listed
 there. Theme and locale follow the system (light/dark, Chinese/English); colors follow a blue
@@ -244,6 +245,87 @@ top-right settings resets it. A misplaced cat costs one fish (three per level), 
 level's rating. The system back key does nothing on the level-complete screen; to get back home,
 enter the next level and press the top-left back button there.
 
+## Solving Find Bombs
+
+Find Bombs (`com.zinnia.games.findbombs`) has the same rules as MeowDoku: an N×N board split into N
+regions, one bomb monster in every row, every column and every region, and no two touching, not
+even diagonally. So solving and planning the Fill reuse the MeowDoku code above; only reading the
+board off the screen is different (`lib/findbombs.dart`).
+
+The panel still has a single Solve button: it first asks which app is in front, uses the reader
+below for Find Bombs, and treats everything else (including "couldn't tell") as MeowDoku, as before.
+The two games look like opposites — MeowDoku has a light page with white gaps between cells; Find
+Bombs has a dark page, cells packed edge to edge and only lines between them — so the wrong reader
+would only ever say "no board"; picking by the app in front lets the error message speak about the
+right game.
+
+1. **Find the board**: the largest block of pastel pixels. The grey cover before Start and the dark
+   scrim of a level-complete screen or a dialog are not pastel, so those report "no board" with a
+   reminder to press Start first
+2. **Count the cells**: every grid line, thin or thick, crosses the whole board, so that column's
+   average brightness is lower than on either side; crosses, stripes and monsters cover only a few
+   cells and average out instead of making such a narrow dip. Sizes are tried from 12 down: two dips
+   are picked as the first and last inner lines, and every line in between has to match. The spacing
+   comes from the dips only, not from dividing the board's extent: when the striped region fills a
+   whole edge row, the pastel extent comes up more than a tenth of a cell short (by the game's own
+   generator, about one level in two hundred). The distance looked at on either side of a dip grows
+   with the board, since thick lines are wider on dense screens. A fit is rejected if another dip at
+   least half as deep as the matched ones lies off its lines: when one line can't be found, every
+   second or third line still makes an evenly spaced grid, and this turns that into "couldn't count
+   the cells" instead of a coarser board
+3. **Split the regions**: each boundary between two cells is either a thick line (near-black, 3dp)
+   or a thin one (translucent dark); cells joined by thin lines form a region. The timed-bonus region
+   has yellow-and-black stripes in every cell, and the black stripes are near-black too, so a
+   boundary is not judged by one point: for every position across it, the share of the boundary's
+   length that is near-black is counted. The visible part of a thick line is black at every position;
+   diagonal stripes are black about half the time at any fixed position. Measured: 1.00 on thick
+   lines, at most 0.625 between striped cells, threshold 0.85. Where the stripes cover half of a thick
+   line and the cell on the other side has a blue radar frame, only 1dp of the line shows, and that
+   still has to count
+4. **Cross-check**: the number of regions must equal the board size; and since every region has its
+   own colour, two clearly read cells must match across a thin line and differ across a thick one —
+   one missed thick line plus one extra still gives the right count, and this is what catches it.
+   Finally, as with MeowDoku, more than one solution means something was misread
+5. **Dug-up monsters**: the share of "solid black" in the middle of the cell (the point and one a
+   short step away in each direction all near-black). The dirt mound has a dark outline too, but it
+   is a thin line; a monster revealed by the X-ray Eye but not dug yet is drawn translucent, so it
+   counts as not there and Fill goes on to dig it
+
+Fill double-taps the same way (the game takes two taps on one cell within 350ms as a dig; the ball's
+two taps are about 150ms apart) and skips monsters already dug up. Two things are specific to Find
+Bombs:
+
+- **The timed-bonus monster is dug last**: digging it brings up a full-screen celebration for about
+  2.8 seconds, which ignores taps for the first 600ms and closes on a tap after that. Tapping in
+  order, the next cell is swallowed entirely and the one after it gets only one tap (a cross) — it
+  happened on the emulator (7 of 9 dug). With the bonus last, a fresh board with its stripes still
+  showing was filled in one go for three stars
+- **No tapping while an item is active**: after pressing the X-ray Eye and before picking a cell, a
+  tap on the board uses up the item, so Fill stops when it sees an item button lit up solid yellow
+  under the board and asks you to cancel it and solve again. Only 40–100dp below the board is
+  looked at: with two lines of hint text under the board the item buttons sit at 58–113dp (74–130dp
+  with three lines, measured at 560dpi), while on a 16:9 screen the bottom navigation bar (which has a
+  yellow "current tab" too) starts at 121dp. Pixels per dp come from the width of a thick line (always
+  3dp), not from a fraction of the board's height — the board shrinks on short screens, and a fraction
+  would reach into the navigation bar
+
+Verified on 2026-11-30 on an Android 15 emulator set to the phone's 1096×2560 at 420dpi:
+
+- Reading: 25 real screenshots covering 9×9, 10×10, 11×11 and the tutorial's 4×4; among them three
+  8×8 ones at 320, 420 and 560dpi, and two at 16:9 (1080×1920, normal and with the X-ray Eye lit).
+  States: fresh boards (with stripes), boards half played (crosses, faint crosses, monsters, dirt from
+  a wrong dig, radar frames, the X-ray Eye), one region left, before Start, level complete, a dialog.
+  Regions, monsters, the bonus region and item mode were all right; regions and answers were checked
+  against the game's own generator (the tutorial board by eye)
+- Other densities: 8 screenshots (7 with stripes, including the one with a radar frame next to the
+  stripes) rescaled by 0.8–1.5 (about dpr 2.1–3.9), 64 cases checked cell by cell, all right.
+  Rescaling adds some blur, so this is harder than a board actually drawn at that density
+- Solve + Fill end to end: an 11×11 daily challenge in one go; a 10×10 continued from halfway; blocked
+  while the X-ray Eye was active; a 9×9 where a cross had landed on an answer cell, dug anyway; a fresh
+  10×10 with the stripes still showing, three stars; after the review fixes, one more 8×8 and a fresh
+  10×10 (stripes along the top row), both filled to the end
+- **Not yet run on a real phone**
+
 ## Before you use it
 
 This tool requests two high-privilege permissions (overlay window, accessibility service), can
@@ -259,7 +341,9 @@ off — Auto Backup's default scope **is** internal storage, so leaving it on wo
 door and leave the back one open; event payloads travel through an in-process queue rather
 than a system broadcast, so no other app can passively receive them; and the solver's screenshot
 lives in memory only until the board has been read — all that is kept is the region map, its
-colors, the cell positions and which cells hold a cat, and nothing is written to disk.
+colors, the cell positions and which cells hold a cat (Find Bombs: a dug-up bomb monster), plus
+the two checks Find Bombs' Fill needs (which region carries the timed bonus, whether an item is
+active), and nothing is written to disk.
 
 The author accepts no liability for how it is used (see `LICENSE`).
 
@@ -497,6 +581,27 @@ taps come straight from screenshot pixels and are unaffected — that run still 
 Killing and restarting the process fixes it; a different phone does not hit this, because the
 engine is created on that phone (same test: after a restart the card, the ball and the taps were
 all correct).
+
+**Find Bombs: the timed-bonus monster is dug last, so with only seconds left on the countdown it may
+be too late**: see "Solving Find Bombs" for why. On the emulator (debug build) Fill dug 9 cells in
+about 7 seconds, while the bonus allows 30 seconds or more (longer on bigger boards), so solving right
+after Start leaves plenty of time.
+
+**Find Bombs: with about four or more lines of hint text under the board, item mode may go
+unnoticed**: only 40–100dp below the board is scanned (see "Solving Find Bombs" for why), and each
+extra line of hint pushes the item row down about 16dp. With two lines the reading is about 3.7 times
+the threshold, with three about 2.3 times; about 35dp below the two-line position (roughly four lines)
+it drops under the threshold (simulated by shifting the scan window up, not from a real four-line
+screenshot). It takes a narrow screen plus an enlarged system font; if missed, Fill's first tap uses
+up the item and that cell gets a cross instead — no heart is lost. The range can't go further down
+without reaching the navigation bar on 16:9 screens.
+
+**Find Bombs: a very large timed-bonus region can give "couldn't count the cells"**: the stripes run
+around every cell, so a thin line inside the region with stripes on both sides loses its dip. On
+synthetic boards a line still reads with 0.78 of it covered and fails at 0.89; on the 4 levels in the
+screenshots, assuming the riskiest region happened to be the bonus one, the worst is 0.55–0.62 (not
+checked across all levels). It stops with an error rather than tapping anything; once the bonus times
+out and the stripes are gone, solving works.
 
 **With gesture navigation, a drag that starts at the screen edge can be taken by the system back
 gesture**: when the ball rests on an edge and the touch lands in the outermost strip, the system
