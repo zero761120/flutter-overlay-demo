@@ -9,7 +9,9 @@ import android.annotation.TargetApi;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorSpace;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
@@ -504,8 +506,9 @@ public class AccessibilityListener extends AccessibilityService {
                         return;
                     }
                     // Hardware bitmaps can't be read back directly; a software copy can.
-                    final Bitmap software = hardware.copy(Bitmap.Config.ARGB_8888, false);
+                    final Bitmap copy = hardware.copy(Bitmap.Config.ARGB_8888, false);
                     hardware.recycle();
+                    final Bitmap software = toSrgb(copy);
                     final ByteBuffer pixels = ByteBuffer.allocate(software.getByteCount());
                     software.copyPixelsToBuffer(pixels);
                     final Map<String, Object> out = new HashMap<>();
@@ -546,6 +549,40 @@ public class AccessibilityListener extends AccessibilityService {
                 main.post(() -> result.error(code, "takeScreenshot errorCode=" + errorCode, null));
             }
         });
+    }
+
+    /// LOCAL PATCH: the screenshot comes in the display's colour space. On a wide-colour display
+    /// running in Display P3 (the Sony test phone does by default) the bytes are P3 values: the
+    /// game's sRGB yellow (255,212,0) reads as (248,214,72). The puzzle readers' thresholds were
+    /// measured on sRGB captures (emulator), so values sitting near a threshold flip — the yellow's
+    /// blue channel crossed one and the timed-bonus stripes went unseen. Drawing onto an sRGB bitmap
+    /// makes Skia convert. copy() alone keeps the source colour space, and setColorSpace() would only
+    /// relabel the same bytes.
+    ///
+    /// This only helps where the system labels the screenshot truthfully. On the Sony it evidently
+    /// doesn't (no conversion happened although the bytes were P3), so the readers' thresholds were
+    /// widened to accept P3 values as well; that is what actually fixed the phone. Guessing P3 from the
+    /// display instead would break when the phone is switched to its sRGB colour mode.
+    @RequiresApi(api = Build.VERSION_CODES.O)
+    private static Bitmap toSrgb(Bitmap source) {
+        final ColorSpace srgb = ColorSpace.get(ColorSpace.Named.SRGB);
+        final ColorSpace current = source.getColorSpace();
+        final boolean convert = current != null && !current.equals(srgb);
+        // One line per screenshot: what the system said the colour space is, and whether we converted. On the
+        // Sony test phone (display in Display P3) no "converting" line ever showed although the bytes were P3 —
+        // the system seems to report sRGB there — so the readers' thresholds also accept P3 values. This line is
+        // how to tell on another device.
+        Log.d("SCREENSHOT", "reported colour space: " + (current == null ? "none" : current.getName())
+                + (convert ? ", converting to sRGB" : ", left as is"));
+        if (!convert) return source;
+        try {
+            final Bitmap out = Bitmap.createBitmap(
+                    source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888, true, srgb);
+            new Canvas(out).drawBitmap(source, 0, 0, null);
+            return out;
+        } finally {
+            source.recycle();
+        }
     }
 
 

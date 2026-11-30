@@ -12,6 +12,9 @@ const List<int> kPit = <int>[23, 21, 27];
 const List<int> kGreyA = <int>[110, 106, 117];
 const List<int> kGreyB = <int>[124, 120, 132];
 const List<int> kYellow = <int>[255, 212, 0];
+
+/// 同一個黃，在廣色域手機以 Display P3 截圖、沒轉回 sRGB 時的數值（Sony 實機量到）。
+const List<int> kYellowP3 = <int>[248, 214, 72];
 const List<int> kRadar = <int>[30, 107, 255];
 
 /// 遊戲的十二種格子底色。
@@ -143,6 +146,9 @@ class Board {
   Set<(int, int)> dirt = <(int, int)>{};
   Set<(int, int)> radar = <(int, int)>{};
   int? tape;
+
+  /// 斜紋的黃色；換成 [kYellowP3] 模擬廣色域截圖。
+  List<int> tapeYellow = kYellow;
   bool grey = false;
 
   /// 故意畫成細線的粗線：(r, c, true) 是 (r, c) 右邊那條，(r, c, false) 是下面那條。
@@ -309,7 +315,11 @@ class Board {
             yy < y0 + band ||
             yy >= y1 - band;
         if (ring) {
-          s.set(xx, yy, ((xx + yy) / stripe).floor().isEven ? kYellow : kPit);
+          s.set(
+            xx,
+            yy,
+            ((xx + yy) / stripe).floor().isEven ? tapeYellow : kPit,
+          );
         }
       }
     }
@@ -579,6 +589,18 @@ void main() {
       );
     });
 
+    test('廣色域截圖（Display P3、沒轉回 sRGB）的黃色也認得出斜紋', () {
+      final Board b = Board(parse(kSix))
+        ..tape = 2
+        ..tapeYellow = kYellowP3;
+      final Screen s = paint(b);
+      final MeowdokuBoard got = read(s);
+      expect(
+        findBombsBonusRegions(s.pixels, rowBytes: s.rowBytes, board: got),
+        <int>{got.regions[2][1]},
+      );
+    });
+
     test('幫點把限時獎勵那一格排到最後，其餘順序不變', () {
       final MeowdokuBoard board = read(paint(Board(parse(kSix))));
       final int c = board.regions[2][1]; // C
@@ -635,6 +657,15 @@ void main() {
         itemMode((Screen s, Board b) {
           s.fill(700, below(b, 58), 940, below(b, 113), kYellow);
         }, board: b),
+        isTrue,
+      );
+    });
+
+    test('道具鈕亮著、截圖是 Display P3 的數值：是', () {
+      expect(
+        itemMode((Screen s, Board b) {
+          s.fill(700, below(b, 58), 940, below(b, 113), kYellowP3);
+        }),
         isTrue,
       );
     });

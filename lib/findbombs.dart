@@ -440,13 +440,14 @@ class _Pixels {
   /// （214,203,185）最小通道 185；開始前的灰蓋板（124,120,132）最大通道不到 150，頁面
   /// 底色與線都更暗。白字與奶油色的字最小通道在 225 以上，排除掉，免得標題框的白邊
   /// 跟盤面接成一塊。盤面下方的說明文字是淡灰（189,184,201），亮度跟底色差不多，靠
-  /// 「最亮與最暗通道的差」分開：它差 17，十二種底色裡最灰的米色也有 29。
+  /// 「最亮與最暗通道的差」分開：它差 17，十二種底色裡最灰的米色有 29。截圖如果沒轉回
+  /// sRGB、還是 Display P3 的數值，兩者會變成 16 和 25，所以門檻取 21，兩種都各留 4 以上。
   bool tint(int x, int y) {
     final int i = _i(x, y);
     final int r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
     final int hi = math.max(r, math.max(g, b));
     final int lo = math.min(r, math.min(g, b));
-    return hi >= 150 && lo >= 110 && lo < 215 && hi - lo >= 24;
+    return hi >= 150 && lo >= 110 && lo < 215 && hi - lo >= 21;
   }
 
   int lum(int x, int y) {
@@ -463,12 +464,15 @@ class _Pixels {
         rgba[i + 2] < _kBlackMax;
   }
 
+  /// 主色黃（限時獎勵的斜紋、亮起的道具鈕），sRGB 是 255,212,0。藍色通道放寬到 100：
+  /// 廣色域手機的截圖若沒轉回 sRGB，這個黃會變成 248,214,72（Sony 以 Display P3 模式截到），
+  /// 卡 70 的話就認不出斜紋。格子底色裡最黃的藍通道也有 122（P3 下 136），不會被誤認。
   bool primaryYellow(int x, int y) {
     final int i = _i(x, y);
     return rgba[i] >= 230 &&
         rgba[i + 1] >= 180 &&
         rgba[i + 1] <= 235 &&
-        rgba[i + 2] <= 70;
+        rgba[i + 2] <= 100;
   }
 
   int argb(int x, int y) {
