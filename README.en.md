@@ -257,9 +257,14 @@ board off the screen is different (`lib/findbombs.dart`).
 The panel still has a single Solve button: it first asks which app is in front, uses the reader
 below for Find Bombs, and treats everything else (including "couldn't tell") as MeowDoku, as before.
 The two games look like opposites — MeowDoku has a light page with white gaps between cells; Find
-Bombs has a dark page, cells packed edge to edge and only lines between them — so the wrong reader
-would only ever say "no board"; picking by the app in front lets the error message speak about the
-right game.
+Bombs has a dark page — so the wrong reader would only ever say "no board"; picking by the app in
+front lets the error message speak about the right game.
+
+Find Bombs has drawn its board two ways, and both are read (told apart by whether there are black
+thick lines): since 2026-12-03 every cell is a raised tile, the gaps between tiles are a dark shade of
+the cell's own colour, there are **no black lines between regions**, and the board sits on a dark tray;
+before that, cells were packed edge to edge with black thick lines between regions. Steps 1–5 below are
+shared or describe the old board; what differs on the new one follows them.
 
 1. **Find the board**: the largest block of pastel pixels. The grey cover before Start and the dark
    scrim of a level-complete screen or a dialog are not pastel, so those report "no board" with a
@@ -292,6 +297,50 @@ right game.
    short step away in each direction all near-black). The dirt mound has a dark outline too, but it
    is a thin line; a monster revealed by the X-ray Eye but not dug yet is drawn translucent, so it
    counts as not there and Fill goes on to dig it
+
+What differs on the board drawn since 2026-12-03:
+
+- **Counting the cells**: a horizontal grid line is more than a gap — the tile's darker bottom side
+  (6% of a cell) sits right above it, and a solved region's flat tiles add a shadow below, so the dark
+  band is over a tenth of a cell. The old look-around distance stayed inside that band on both sides,
+  and 4×4 boards or boards entirely lying flat lost their lines; so the old distance is tried first and,
+  if that fails, a second pass uses 1/40 of the board's length (still only three tenths of a cell at
+  12×12). The old board is found on the first pass, as before. If both passes fail, each column (row)
+  is scored by how many of its pixels are darker than both pixels that distance away, and the dips are
+  found in those votes. With several rows crossed in nearly every cell, the dark rims of the crosses sit
+  at the same height and the averages gain dips mid-cell; where a horizontal line runs past flat tiles
+  it is fainter too, so those dips got deep enough to pass as grid lines and the cells couldn't be
+  counted (the author hit this on level 154 on the Sony; crosses alone, with nothing flat, still read).
+  A gap runs the whole length of a line while a cross's dark rim only covers the cross's own pixels, so
+  their vote counts are far apart
+- **Splitting the regions**: when not a single black thick line is found, colours decide. Four points
+  in the lower half of each cell are sampled (12% in from the left and right at 78% height, 30% and 70%
+  across at 85%): a raised tile's face shades from light to dark down to about 65% of the cell, while a
+  flat tile is the plain colour 4% darker all over. Monsters, dirt and crosses are in the middle and the
+  stripes run within 5% either side of a grid line, so none of the four points are covered. Colours
+  are compared with the brightest channel scaled up to 255 (shade removed); raised and flat tiles of
+  one colour come out identical on real screenshots, and two neighbours within 20 are the same region.
+  The closest pair of the twelve colours, poison and star, differs by 41 with shade removed (sun and
+  thunder, 38, in a screenshot left in Display P3). A cell with fewer than two pastel points, or two
+  points each of two colours, is unreadable: it joins its neighbours only if all of them on the board
+  (four; three along an edge, two in a corner) are readable and in one region; otherwise it stays
+  apart, the region count comes out wrong and reading stops with an error instead of guessing
+- **The timed bonus**: the stripes are a tenth of a cell wide and straddle the grid lines around the
+  region (along the board's edge they are pulled inside), so the old search also caught the row of
+  neighbours below the bonus region. Instead every edge around every region is looked at and counted as
+  striped, clear (almost no yellow, mostly cell colour) or neither; a region counts if it has striped
+  edges and no clear one. A neighbour shares some striped edges and usually has a clear one elsewhere;
+  but a region enclosed by the bonus region has stripes on every edge, and an edge along the top of the
+  board often fails to read clear (the light rim along a raised tile's top isn't pastel), so a region
+  enclosed on three sides against the top counts too. The game only ever has one timed bonus, so when
+  more than one region counts, only the one with the most striped edges is kept (the enclosing one
+  never has fewer; on a tie both are kept and dug last, as before)
+- **Item mode**: pixels per dp come from the width of the tray showing around the board (6dp,
+  including its thin light edge). The item buttons are raised now, and a lit one shades from light to
+  deep yellow; its top, 255,229,102, has a blue channel of 122 in a screenshot left in Display P3, above
+  the stripes' threshold — and the scan covers the top of the button. There are no cells in that band,
+  so only there the blue channel may go up to 125 and the green to 240. The yellowest cell colour in sRGB,
+  thunder (243,226,122), also passes that check; it is safe only because the scanned band has no cells
 
 Fill double-taps the same way (the game takes two taps on one cell within 350ms as a dig; the ball's
 two taps are about 150ms apart) and skips monsters already dug up. Two things are specific to Find
@@ -332,6 +381,30 @@ Verified on 2026-11-30 on an Android 15 emulator set to the phone's 1096×2560 a
   With the recognition thresholds widened to accept P3 values too, Fill on a fresh board with the
   stripes still showing ran to the end without interruption, and MeowDoku still solved as before. All
   screenshots converted to P3 also read correctly (the Find Bombs repo's checker, `--p3`)
+
+Verified for the 2026-12-03 board (same emulator, same screen settings):
+
+- Reading: 11 new screenshots — a 9×9 before Start, fresh, after the first dig (that region lying flat),
+  half played (the player's crosses, the radar's blue crosses, dirt, two monsters), with the X-ray Eye
+  lit and after the bonus monster was dug; a fresh 10×10 (bonus region in the bottom-left corner); a
+  fresh 11×11 daily challenge (bonus region along the right edge); the 4×4 tutorial; and 16:9 normal and
+  with the X-ray Eye lit. With the 32 old-board screenshots, 43 in all, read correctly as they are,
+  rescaled by 0.8–1.5 (323 cases), converted to P3, and rescaled plus P3 (44 screenshots and 332 cases
+  since the vote case below was added)
+- Synthetic tests: boards drawn the new way (tray, raised and flat tiles, white and blue crosses,
+  stripes on the grid lines, raised item button), 4–6 and 8–12 cells, dpr 2–4. Each of the five
+  changes (the wider look-around, comparing colours with shade removed, the new bonus search when there
+  is a tray, dp from the tray, the lit button's yellow) makes a test fail when taken out; so do voting,
+  the rules for joining unreadable cells, treating a tie as unreadable, and not counting regions enclosed
+  by the bonus region
+- Voting: Find Bombs' screenshot v4_l53_crossed (level 53 with three rows crossed in nine cells each and
+  the two left columns crossed, then three monsters dug, most of the bottom three rows lying flat) fails
+  without voting at the original size and at ×1.1, ×1.25 and ×1.33; with it, all 44 screenshots and 332
+  cases pass in all four modes. A synthetic test laid out the same way (three crossed rows, three flat
+  colours) at dpr 2, 2.625 and 3.5 also fails without voting. The author's Sony screenshot has the
+  ball's own error card over the bottom right (the overlay is cleared before a real capture), so it
+  can't be used as a case
+- Not done yet: Solve + Fill end to end on the new board (neither on the emulator nor on the phone)
 
 ## Before you use it
 
@@ -616,9 +689,13 @@ screenshot). It takes a narrow screen plus an enlarged system font; if missed, F
 up the item and that cell gets a cross instead — no heart is lost. The range can't go further down
 without reaching the navigation bar on 16:9 screens.
 
-**Find Bombs: a very large timed-bonus region can give "couldn't count the cells"**: the stripes run
+**Find Bombs: a very large timed-bonus region can give "couldn't count the cells"** (the board drawn
+before 2026-12-01, with stripes around every cell; since then the stripes only frame the region, and
+from 12-03 they sit on its grid lines, so none run inside): the stripes run
 around every cell, so a thin line inside the region with stripes on both sides loses its dip. On
-synthetic boards a line still reads with 0.78 of it covered and fails at 0.89; on the 4 levels in the
+synthetic boards a line still reads with 0.78 of it covered and fails at 0.89 (measured when only the
+narrow pass existed; a failed count is now retried with the wide pass and voting, and these numbers
+weren't re-measured); on the 4 levels in the
 screenshots, assuming the riskiest region happened to be the bonus one, the worst is 0.55–0.62 (not
 checked across all levels). It stops with an error rather than tapping anything; once the bonus times
 out and the stripes are gone, solving works.
