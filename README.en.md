@@ -187,7 +187,9 @@ cells in it, so the only option is to read pixels:
    tell; measured on the level-10 board, 42 of the 162 single-cell misreads give a wrong answer if
    only the first solution is taken, and every one of those 42 has more than one solution
 6. The window shrinks to a small card placed right below the board (above it if there is no
-   room), on the same side as the ball; it can be dragged, and a tap turns it back into the ball
+   room), on the same side as the ball; it can be dragged, and tapping the × at its top right turns
+   it back into the ball (only the ×: a tap anywhere on the card used to do it, so a tap slightly off
+   "Fill" closed the card)
 7. "Fill" at the top of the card: the board is captured again (you may have tapped a few cells
    after reading the answer, and it confirms this is still the same board), then every answer
    cell without a cat gets a **double tap** — in the game a single tap places an X, another tap

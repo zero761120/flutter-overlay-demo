@@ -1562,104 +1562,126 @@ class _FloatingBallState extends State<FloatingBall>
     }
   }
 
-  /// 解答小卡：點一下就收回成球（「幫點」按鈕除外）。
+  /// 解答小卡：只有右上角的叉會收回成球。
+  ///
+  /// 原本整張卡點一下就收回（「幫點」按鈕除外）：幫點只有 24dp 高，手指偏一點落在按鈕旁邊
+  /// 就把小卡收掉了（作者實機遇到過）。看答案時不會想點卡片本身，收回只留給叉。
   Widget _buildSolution() {
     final MeowdokuBoard? board = _board;
     final List<int>? solution = _solution;
     final String? error = _solveError;
     final ColorScheme scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: _collapse,
-      child: Container(
-        padding: const EdgeInsets.all(kSolutionPadDp),
-        // 不加陰影：視窗跟卡片一樣大，陰影會被視窗邊界切掉。
-        decoration: BoxDecoration(
-          color: scheme.surface.withValues(alpha: 0.96),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: scheme.outlineVariant,
-            width: kSolutionBorderDp,
+    // 叉的點擊範圍疊在整張卡的右上角，連內距和外框一起算：圖示在內距裡面，小卡在右側時又貼著
+    // 螢幕邊，只算標題列裡面的話，手指落在叉的右邊、上面會點不到。往左 32dp 再加內距、往下到
+    // 標題列底，離置中的幫點還很遠。
+    const double closeHitWidth = 32 + kSolutionPadDp + kSolutionBorderDp;
+    const double closeHitHeight =
+        kSolutionHeaderDp + kSolutionPadDp + kSolutionBorderDp;
+    const Widget closeIcon = Icon(Icons.close, size: 16);
+    return Stack(
+      children: <Widget>[
+        Container(
+          padding: const EdgeInsets.all(kSolutionPadDp),
+          // 不加陰影：視窗跟卡片一樣大，陰影會被視窗邊界切掉。
+          decoration: BoxDecoration(
+            color: scheme.surface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: scheme.outlineVariant,
+              width: kSolutionBorderDp,
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            SizedBox(
-              height: kSolutionHeaderDp,
-              // 兩側用等寬的 Expanded 夾住幫點，按鈕就對整張卡置中；不用 Stack 疊，是因為
-              // 大字體時英文標題會被按鈕蓋住，Expanded 裡的標題則會截斷讓位。
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      error == null
-                          ? _l10n.solutionTitle
-                          : _l10n.solveFailedTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(
+                height: kSolutionHeaderDp,
+                // 兩側用等寬的 Expanded 夾住幫點，按鈕就對整張卡置中；不用 Stack 疊，是因為
+                // 大字體時英文標題會被按鈕蓋住，Expanded 裡的標題則會截斷讓位。
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        error == null
+                            ? _l10n.solutionTitle
+                            : _l10n.solveFailedTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  // 置中、遠離右上角的關閉圖示，免得想按幫點卻收回了小卡。
-                  // 自己的 GestureDetector 會贏過外層的「點一下收回」。
-                  if (error == null && board != null && solution != null)
-                    GestureDetector(
-                      onTap: _fillMeowdoku,
-                      child: Container(
-                        height: kSolutionHeaderDp,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: scheme.primary,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _l10n.fillSolution,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onPrimary,
+                    // 置中、遠離右上角的叉。
+                    if (error == null && board != null && solution != null)
+                      GestureDetector(
+                        onTap: _fillMeowdoku,
+                        child: Container(
+                          height: kSolutionHeaderDp,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            _l10n.fillSolution,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onPrimary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  // 沒有幫點（錯誤小卡）時不必對稱，標題拿剩下的全部寬度。
-                  if (error == null && board != null && solution != null)
-                    const Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Icon(Icons.close, size: 16),
-                      ),
-                    )
-                  else
-                    const Icon(Icons.close, size: 16),
-                ],
+                    // 沒有幫點（錯誤小卡）時不必對稱，標題拿剩下的全部寬度。
+                    if (error == null && board != null && solution != null)
+                      const Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: closeIcon,
+                        ),
+                      )
+                    else
+                      closeIcon,
+                  ],
+                ),
               ),
-            ),
-            if (error != null || board == null || solution == null)
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Text(
-                    error ?? '',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.redAccent,
+              if (error != null || board == null || solution == null)
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Text(
+                      error ?? '',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.redAccent,
+                      ),
                     ),
                   ),
+                )
+              else
+                // 填滿剩下的空間而不是寫死 kSolutionBoardDp：視窗尺寸是 dp 換成整數 px，
+                // 捨入後可能比算的小零點幾個像素，寫死就會 overflow。
+                Expanded(
+                  child: CustomPaint(
+                    painter: _MiniBoardPainter(board, solution),
+                  ),
                 ),
-              )
-            else
-              // 填滿剩下的空間而不是寫死 kSolutionBoardDp：視窗尺寸是 dp 換成整數 px，
-              // 捨入後可能比算的小零點幾個像素，寫死就會 overflow。
-              Expanded(
-                child: CustomPaint(painter: _MiniBoardPainter(board, solution)),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
+        Positioned(
+          top: 0,
+          right: 0,
+          width: closeHitWidth,
+          height: closeHitHeight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _collapse,
+          ),
+        ),
+      ],
     );
   }
 
