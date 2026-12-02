@@ -4,14 +4,17 @@
 /// 幫點的規劃直接用 meowdoku.dart 的 [solveMeowdoku]、[planMeowdokuFill]；這裡只負責
 /// 把截圖讀成同一種 [MeowdokuBoard]（`cats` 在這裡是「已經挖出來的炸彈怪」）。
 ///
-/// 畫面跟 MeowDoku 幾乎相反，那邊的辨識用不上：
-/// - 深色底，格子緊貼著畫、中間沒有白色間隔，只有線；
-/// - 色塊交界是約 3dp 的近黑實線，色塊內的格線是 1dp、35% 不透明的深色線；
-/// - 限時獎勵的色塊外圍框著一圈黃黑斜紋，挖到那一隻之前都在（2026-12-01 前是色塊裡每一格
-///   各框一圈，那時的截圖照樣認得出來）。
+/// 畫面跟 MeowDoku 幾乎相反，那邊的辨識用不上。遊戲的盤面有兩種畫法，兩種都讀：
+/// - 2026-12-03 起：每格是一顆凸起的方塊（表面上亮下暗、下緣一條厚度），格子之間是那個顏色
+///   自己的深色縫，**色塊之間沒有黑線**，只靠顏色分；已經找到炸彈怪的顏色整塊平貼下去（稍暗、
+///   沒有漸層）；盤面底下有一塊深色托盤，往外多 6dp。限時獎勵的斜紋是格子寬的一成，騎在
+///   色塊外圍的格線上（貼著盤面邊緣的那段往內收）。
+/// - 之前：格子緊貼著畫，色塊交界是約 3dp 的近黑實線，色塊內的格線是 1dp、35% 不透明的深色
+///   線；限時獎勵的斜紋鋪在色塊外圍那些格子的內側（2026-12-01 前是每一格各框一圈）。
 ///
-/// 做法：先找「一大塊粉彩色」定出盤面，再用整欄／整列的平均亮度找格線、定出格數，最後
-/// 看每兩格之間是粗線還是細線，把細線連起來的格子併成色塊。
+/// 做法：先找「一大塊粉彩色」定出盤面，再用整欄／整列的平均亮度找格線、定出格數。接著看
+/// 每兩格之間有沒有黑色粗線：有就是舊畫法，細線連起來的格子併成色塊；一條都沒有就是新畫法，
+/// 比相鄰兩格去掉明暗之後的顏色，相同的併成色塊。
 ///
 /// 純 Dart、不碰 Flutter，方便直接拿像素陣列寫測試。
 library;
@@ -98,28 +101,13 @@ MeowdokuBoard readFindBombsBoard(
   }
 
   // ── 2. 格線：整欄（整列）平均亮度比左右兩側都暗的位置 ──
-  final _Grid? cols = _fitGrid(
-    List<double>.generate(xs.length, (int i) {
-      int sum = 0, n = 0;
-      for (int y = ys.start; y <= ys.end; y++) {
-        sum += px.lum(xs.start + i, y);
-        n++;
-      }
-      return sum / n;
-    }),
-    xs.start,
-  );
-  final _Grid? rows = _fitGrid(
-    List<double>.generate(ys.length, (int i) {
-      int sum = 0, n = 0;
-      for (int x = xs.start; x <= xs.end; x++) {
-        sum += px.lum(x, ys.start + i);
-        n++;
-      }
-      return sum / n;
-    }),
-    ys.start,
-  );
+  // 平均量不出來時改成逐點投票再量一次（見 [_valleyVotes]）。
+  final _Grid? cols =
+      _fitGridEither(_profile(px, xs, ys, columns: true), xs.start) ??
+      _fitGridByVotes(px, xs, ys, columns: true);
+  final _Grid? rows =
+      _fitGridEither(_profile(px, xs, ys, columns: false), ys.start) ??
+      _fitGridByVotes(px, xs, ys, columns: false);
   if (cols == null || rows == null) {
     throw const FindBombsReadException(FindBombsReadFailure.gridMismatch);
   }
@@ -161,6 +149,12 @@ MeowdokuBoard readFindBombsBoard(
           ),
       ],
   ];
+
+  // 一條粗線都沒有：2026-12-03 起的畫法，色塊之間沒有黑線，改看顏色。
+  if (!thickRight.any((List<bool> row) => row.contains(true)) &&
+      !thickDown.any((List<bool> row) => row.contains(true))) {
+    return _readTiles(px, cols, rows);
+  }
 
   // 細線相連的格子併成同一個色塊，編號照掃描順序給，同一盤每次讀出來都一樣
   // （幫點時要拿來跟解題那次比對）。
@@ -302,7 +296,7 @@ bool findBombsItemModeOn(
       x <= math.min(width - 1, board.right);
       x += 2
     ) {
-      if (px.primaryYellow(x, y)) yellow++;
+      if (px.litButton(x, y)) yellow++;
     }
   }
   // 亮起的道具鈕約 90dp 寬，在範圍裡露出 40 幾 dp 高，七成以上是黃的；門檻取 80×40dp
@@ -313,6 +307,7 @@ bool findBombsItemModeOn(
 
 /// 從粗線的寬度推算螢幕密度（每 dp 幾個像素）：遊戲裡色塊交界固定畫 3dp。直的、橫的粗線
 /// 都量，取露出最寬的那條——限時獎勵的斜紋會蓋掉貼著它的粗線的一半，取最寬的才是整條。
+/// 2026-12-03 起的畫法沒有粗線，改量托盤（[_trayWidth]）。
 ///
 /// 每條粗線都貼著獎勵色塊時（極少見），量到的只有一半寬、算出來的密度也只剩一半。所以用
 /// 盤面寬度夾住：盤面在模擬器上量到約 280～385dp 寬（560dpi 最窄、20:9 的 420dpi 最寬），
@@ -358,7 +353,11 @@ double _estimateDpr(_Pixels px, MeowdokuBoard board) {
     }
   }
   final double width = (board.right - board.left).toDouble();
-  if (widest < 4) return width / 385;
+  if (widest < 4) {
+    // 沒有粗線：2026-12-03 起的畫法，改量盤面底下托盤露出的 6dp。
+    final int? tray = _trayWidth(px, board);
+    return tray == null ? width / 385 : (tray / 6).clamp(width / 400, width / 250);
+  }
   // 反鋸齒的邊緣不夠黑、不會算進寬度，補半個像素。
   return ((widest + 0.5) / 3).clamp(width / 400, width / 250);
 }
@@ -371,6 +370,9 @@ Set<int> findBombsBonusRegions(
   required MeowdokuBoard board,
 }) {
   final _Pixels px = _Pixels(rgba, rowBytes);
+  // 有托盤就是 2026-12-03 起的畫法：斜紋騎在格線上，下面那種看格子內側的找法會把獎勵色塊
+  // 下面那排鄰居也算進去（實機截圖讀成三倍多的格子），所以分開找。
+  if (_trayWidth(px, board) != null) return _bonusRegionsOnTiles(px, board);
   final int n = board.size;
   final Set<int> regions = <int>{};
   for (int r = 0; r < n; r++) {
@@ -481,6 +483,32 @@ class _Pixels {
     final int i = _i(x, y);
     return 0xFF000000 | (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
   }
+
+  /// 亮起的道具鈕。2026-12-03 起道具鈕是立體的，亮起時表面是上淺下深的黃色漸層，最上面
+  /// 255,229,102，廣色域截圖沒轉回 sRGB 時是 251,230,122，藍通道過不了 [primaryYellow] 的 100，
+  /// 而掃的範圍偏偏是按鈕的上半部（縮放加廣色域的截圖有 5 張因此認不出）。這裡只看盤面下方
+  /// 那一段，沒有格子，所以藍通道放寬到 125、綠通道放到 240（sRGB 下最黃的雷 243,226,122 也過得了，
+  /// 靠的是這段沒有格子）；斜紋仍用 [primaryYellow]，免得把雷的格子當成斜紋。
+  bool litButton(int x, int y) {
+    final int i = _i(x, y);
+    return rgba[i] >= 230 &&
+        rgba[i + 1] >= 180 &&
+        rgba[i + 1] <= 240 &&
+        rgba[i + 2] <= 125;
+  }
+
+  /// 盤面底下的托盤（2026-12-03 起）：56,52,63，最外圈的細亮邊 72,68,78。頁面底色 35,33,40、
+  /// 托盤下的陰影更暗，都比它暗；格子的顏色都亮得多。廣色域截圖沒轉回 sRGB 時差不了幾個數。
+  bool tray(int x, int y) {
+    if (x < 0 || y < 0 || y * rowBytes + x * 4 + 2 >= rgba.length || x * 4 >= rowBytes) {
+      return false;
+    }
+    final int i = _i(x, y);
+    final int r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+    final int hi = math.max(r, math.max(g, b)), lo = math.min(r, math.min(g, b));
+    final int l = (r * 299 + g * 587 + b * 114) ~/ 1000;
+    return l >= 46 && l <= 84 && hi - lo <= 18;
+  }
 }
 
 const int _kBlackMax = 70;
@@ -571,12 +599,8 @@ class _Grid {
 /// 從大往小，是因為格數的因數也會對到（10×10 的線裡每隔一條就是 5×5 的線）。另外再擋
 /// 一次：擬合的線以外還有夠深的谷（對到的谷深度中位數的一半以上），代表真正的格子更細，
 /// 這組不收。
-_Grid? _fitGrid(List<double> profile, int offset) {
+_Grid? _fitGrid(List<double> profile, int offset, int r) {
   final int len = profile.length;
-  // 看兩側的距離要比半條粗線遠：粗線 3dp，在 dpr 4 的螢幕上就有 12px，固定 6px 的話
-  // 兩側都還落在線上、量不出谷。盤面約 330～390dp 寬，取盤面長度的 0.6%，420dpi 時
-  // 剛好是 6。
-  final int r = math.max(6, (len * 0.006).round());
   final List<double> dip = List<double>.filled(len, 0);
   for (int i = r; i < len - r; i++) {
     dip[i] = math.min(profile[i - r], profile[i + r]) - profile[i];
@@ -676,6 +700,100 @@ _Grid? _fitGrid(List<double> profile, int offset) {
   }
   return null;
 }
+
+/// 盤面範圍裡每一欄（[columns]）或每一列的平均亮度。
+List<double> _profile(_Pixels px, _Span xs, _Span ys, {required bool columns}) {
+  final _Span along = columns ? xs : ys, across = columns ? ys : xs;
+  return List<double>.generate(along.length, (int i) {
+    int sum = 0;
+    for (int j = across.start; j <= across.end; j++) {
+      sum += columns ? px.lum(along.start + i, j) : px.lum(j, along.start + i);
+    }
+    return sum / across.length;
+  });
+}
+
+/// 平均量不出格線時的退路：每一欄（列）裡有多少點比自己左右（上下）[r] 遠的兩點都暗
+/// [_kVoteDarker] 以上，多到少換成 0～255（全部都是 0），讓 [_fitGrid] 照樣找谷。
+///
+/// 2026-12-03 加的：新畫法的白叉外圍有一圈深色邊，同一排裡大半的格子都打了叉時，叉的深色邊落在
+/// 同樣的高度，平均下來在格子中間多出谷；經過平貼格子的橫線又比較淡，叉造成的谷就超過典型谷深的
+/// 一半，被當成真格子更細、數不出格數（作者在 Sony 上第 154 關玩到一半時遇到）。只打叉、不平貼的
+/// 話平均量得出來。格線的縫貫穿整欄，叉的深色邊只佔叉的那幾點：Sony 那張（蓋著錯誤卡片的那角不算）
+/// 格線的票七成到九成多，叉、炸彈怪造成的谷一成左右；v4_l53_crossed 窄窗口時經過平貼格子的橫線只
+/// 有三到七成，但雜谷最多一成多，照樣分得開。試過中位數：一列裡顏色有好幾種時，中位數落在兩種顏色的
+/// 交界，叉的面積稍微變一點它就跳，反而多出更多谷。
+List<double> _valleyVotes(
+  _Pixels px,
+  _Span xs,
+  _Span ys, {
+  required bool columns,
+  required int r,
+}) {
+  final _Span along = columns ? xs : ys, across = columns ? ys : xs;
+  return List<double>.generate(along.length, (int i) {
+    if (i < r || i >= along.length - r) return 255;
+    final int at = along.start + i;
+    int votes = 0;
+    for (int j = across.start; j <= across.end; j++) {
+      final int here, before, after;
+      if (columns) {
+        here = px.lum(at, j);
+        before = px.lum(at - r, j);
+        after = px.lum(at + r, j);
+      } else {
+        here = px.lum(j, at);
+        before = px.lum(j, at - r);
+        after = px.lum(j, at + r);
+      }
+      if (here < math.min(before, after) - _kVoteDarker) votes++;
+    }
+    return 255 * (1 - votes / across.length);
+  });
+}
+
+/// 投票時一點要比兩側暗多少才算。第 154 關的截圖上 6～16 都量得出來，取偏低的一邊：P3
+/// 和縮放會讓落差變小。
+const int _kVoteDarker = 8;
+
+/// 用 [_valleyVotes] 找格線，跟 [_fitGridEither] 一樣先窄後寬，投票的距離和找谷的窗口用同一個。
+_Grid? _fitGridByVotes(
+  _Pixels px,
+  _Span xs,
+  _Span ys, {
+  required bool columns,
+}) {
+  final _Span along = columns ? xs : ys;
+  for (final int r in <int>{
+    _narrowWindow(along.length),
+    _wideWindow(along.length),
+  }) {
+    final _Grid? grid = _fitGrid(
+      _valleyVotes(px, xs, ys, columns: columns, r: r),
+      along.start,
+      r,
+    );
+    if (grid != null) return grid;
+  }
+  return null;
+}
+
+/// 先用窄的窗口找格線（舊畫法量出來的），找不到再用寬的。
+///
+/// 窄的：看兩側的距離要比半條粗線遠，粗線 3dp，在 dpr 4 的螢幕上就有 12px，固定 6px 的話
+/// 兩側都還落在線上、量不出谷。盤面約 330～390dp 寬，取盤面長度的 0.6%，420dpi 時剛好是 6。
+///
+/// 寬的（盤面長度的 1/40）：2026-12-03 起的方塊，橫的格線不只一條縫，上面還連著方塊下緣的
+/// 厚度（格子的 6%），平貼的方塊下面又有一段陰影，整段暗的有格子的一成多。窄的窗口兩側都還
+/// 落在暗的裡面，落差只剩十幾，4×4 這種大格子和整片平貼的盤面就量不出來。1/40 在 12×12
+/// 時也只有三成格寬，兩側都落在格子裡。舊畫法照樣先用窄的，結果跟以前一模一樣。
+_Grid? _fitGridEither(List<double> profile, int offset) =>
+    _fitGrid(profile, offset, _narrowWindow(profile.length)) ??
+    _fitGrid(profile, offset, _wideWindow(profile.length));
+
+int _narrowWindow(int length) => math.max(6, (length * 0.006).round());
+
+int _wideWindow(int length) => math.max(6, length ~/ 40);
 
 /// 細線在最暗的底色上也有約 45 的落差；斜紋與叉平均下來不到一半。
 const double _kMinDip = 12;
@@ -822,4 +940,320 @@ int _distance(int a, int b) {
     d += (((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)).abs();
   }
   return d;
+}
+
+// ──────────────────── 2026-12-03 起的畫法（凸起的方塊、沒有黑線） ────────────────────
+
+/// 色塊之間沒有黑線，相鄰兩格去掉明暗之後顏色一樣，就是同一個色塊。
+MeowdokuBoard _readTiles(_Pixels px, _Grid cols, _Grid rows) {
+  final int n = rows.n;
+  final List<List<({int shadeless, int raw})?>> tiles =
+      <List<({int shadeless, int raw})?>>[
+        for (int r = 0; r < n; r++)
+          <({int shadeless, int raw})?>[
+            for (int c = 0; c < n; c++)
+              _tileColor(
+                px,
+                cols.line(c),
+                cols.line(c + 1),
+                rows.line(r),
+                rows.line(r + 1),
+              ),
+          ],
+      ];
+  final List<int> parent = List<int>.generate(n * n, (int i) => i);
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+
+  void join(int a, int b) {
+    final int ra = find(a), rb = find(b);
+    if (ra != rb) parent[math.max(ra, rb)] = math.min(ra, rb);
+  }
+
+  for (int r = 0; r < n; r++) {
+    for (int c = 0; c < n; c++) {
+      final ({int shadeless, int raw})? a = tiles[r][c];
+      if (a == null) continue;
+      for (final (int rr, int cc) in <(int, int)>[
+        if (c < n - 1) (r, c + 1),
+        if (r < n - 1) (r + 1, c),
+      ]) {
+        final ({int shadeless, int raw})? b = tiles[rr][cc];
+        if (b != null &&
+            _distance(a.shadeless, b.shadeless) <= _kSameShadelessTolerance) {
+          join(r * n + c, rr * n + cc);
+        }
+      }
+    }
+  }
+  // 讀不到顏色的格子（見 [_tileColor]，目前的截圖裡沒有）：上下左右的鄰居都讀得到、又都是
+  // 同一塊才併進去；鄰居分屬不同色塊就留著，色塊數對不上、報錯停下，不會猜。鄰居裡也有讀不到
+  // 的就不併：兩格都只看讀得到的鄰居的話，同一塊的兩格會各自併到不同的色塊，那一塊又還在別處，
+  // 色塊數照樣對、分錯了也不報錯（review 用 4×4 量到）。
+  for (int r = 0; r < n; r++) {
+    for (int c = 0; c < n; c++) {
+      if (tiles[r][c] != null) continue;
+      final List<(int, int)> neighbours = <(int, int)>[
+        for (final (int rr, int cc) in <(int, int)>[
+          (r - 1, c),
+          (r + 1, c),
+          (r, c - 1),
+          (r, c + 1),
+        ])
+          if (rr >= 0 && rr < n && cc >= 0 && cc < n) (rr, cc),
+      ];
+      if (neighbours.any(((int, int) p) => tiles[p.$1][p.$2] == null)) {
+        continue;
+      }
+      final Set<int> around = <int>{
+        for (final (int rr, int cc) in neighbours) find(rr * n + cc),
+      };
+      if (around.length == 1) join(r * n + c, around.single);
+    }
+  }
+  final Map<int, int> ids = <int, int>{};
+  final List<List<int>> regions = <List<int>>[
+    for (int r = 0; r < n; r++)
+      <int>[
+        for (int c = 0; c < n; c++)
+          ids.putIfAbsent(find(r * n + c), () => ids.length),
+      ],
+  ];
+  if (ids.length != n) {
+    throw FindBombsReadException(
+      FindBombsReadFailure.regionMismatch,
+      found: ids.length,
+      expected: n,
+    );
+  }
+  final List<int> regionColors = List<int>.generate(n, (int region) {
+    final List<int> seen = <int>[
+      for (int r = 0; r < n; r++)
+        for (int c = 0; c < n; c++)
+          if (regions[r][c] == region && tiles[r][c] != null) tiles[r][c]!.raw,
+    ];
+    return seen.isEmpty ? 0xFF9E9E9E : _majority(seen);
+  });
+  return MeowdokuBoard(
+    regions: regions,
+    regionColors: regionColors,
+    left: cols.line(0),
+    top: rows.line(0),
+    right: cols.line(n),
+    bottom: rows.line(n),
+    rowCenters: <int>[
+      for (int r = 0; r < n; r++) (rows.line(r) + rows.line(r + 1)) ~/ 2,
+    ],
+    colCenters: <int>[
+      for (int c = 0; c < n; c++) (cols.line(c) + cols.line(c + 1)) ~/ 2,
+    ],
+    cats: <List<bool>>[
+      for (int r = 0; r < n; r++)
+        <bool>[
+          for (int c = 0; c < n; c++)
+            _hasMonster(
+              px,
+              cols.line(c),
+              cols.line(c + 1),
+              rows.line(r),
+              rows.line(r + 1),
+            ),
+        ],
+    ],
+  );
+}
+
+/// 一格的顏色：每格下半部的四點——左右各離邊一成二、78% 高，和三成、七成寬、85% 高。
+///
+/// 凸起的方塊表面上半部有上亮下暗的漸層，要到格子約 65% 高以下才是原色；平貼的方塊（已經
+/// 找到炸彈怪的顏色、挖開的格子）整片是原色再暗 4%。所以只取下半部，比較時再用
+/// [_shadeless] 把明暗拿掉，凸起和平貼的同一個顏色就一樣。炸彈怪、土堆、叉都在格子中間，
+/// 斜紋只在格線兩側各 5%（貼著盤面邊緣的那段往內 10%），這四點都碰不到——第 52 關玩到一半的
+/// 截圖（叉、雷達的藍叉、土堆、兩隻炸彈怪）每一格四點都讀得到。只收粉彩色，至少兩點一致才算；
+/// 粉彩色的點不到兩點、或兩種顏色各兩點時回 null（讀不到）。
+({int shadeless, int raw})? _tileColor(
+  _Pixels px,
+  int x0,
+  int x1,
+  int y0,
+  int y1,
+) {
+  final int w = x1 - x0, h = y1 - y0;
+  final List<int> raw = <int>[
+    for (final (double fx, double fy) in <(double, double)>[
+      (0.12, 0.78),
+      (0.88, 0.78),
+      (0.30, 0.85),
+      (0.70, 0.85),
+    ])
+      if (px.tint(x0 + (w * fx).round(), y0 + (h * fy).round()))
+        px.argb(x0 + (w * fx).round(), y0 + (h * fy).round()),
+  ];
+  if (raw.length < 2) return null;
+  int best = 0, bestVotes = 0;
+  for (int i = 0; i < raw.length; i++) {
+    final int votes = raw
+        .where(
+          (int o) =>
+              _distance(_shadeless(o), _shadeless(raw[i])) <=
+              _kSameShadelessTolerance,
+        )
+        .length;
+    if (votes > bestVotes) {
+      best = i;
+      bestVotes = votes;
+    }
+  }
+  if (bestVotes < 2) return null;
+  // 兩種顏色各兩點（平手）也算讀不到，不挑先看到的那個。
+  for (int i = 0; i < raw.length; i++) {
+    if (_distance(_shadeless(raw[i]), _shadeless(raw[best])) >
+            _kSameShadelessTolerance &&
+        raw
+                .where(
+                  (int o) =>
+                      _distance(_shadeless(o), _shadeless(raw[i])) <=
+                      _kSameShadelessTolerance,
+                )
+                .length ==
+            bestVotes) {
+      return null;
+    }
+  }
+  return (shadeless: _shadeless(raw[best]), raw: raw[best]);
+}
+
+/// 把顏色放大到最亮的通道是 255：同一個顏色變暗（混進幾乎是黑的底色）之後還是一樣。
+int _shadeless(int argb) {
+  final int r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+  final int top = math.max(r, math.max(g, b));
+  if (top == 0) return argb;
+  int up(int v) => (v * 255 / top).round();
+  return 0xFF000000 | (up(r) << 16) | (up(g) << 8) | up(b);
+}
+
+/// 去掉明暗之後，同一個色塊凸起和平貼的格子實機量到完全一樣；十二種顏色兩兩最接近的是毒
+/// （210,166,236）和星（240,179,238），去掉明暗後差 41；廣色域截圖沒轉回 sRGB 時是太陽和雷，
+/// 差 38。取中間偏低。
+const int _kSameShadelessTolerance = 20;
+
+/// 托盤露出幾個像素（[_estimateDpr] 用）：2026-12-03 起盤面底下有一塊深色托盤，比盤面往外多
+/// 6dp，最外圈還有一條細細的亮邊，一起算。從盤面左右兩邊、上中下三個高度往外量，取中位數；
+/// 量到的盤面邊緣可能差幾個像素，所以先在 8px 內找托盤的起點。舊畫法沒有托盤，回 null。
+int? _trayWidth(_Pixels px, MeowdokuBoard board) {
+  final List<int> found = <int>[];
+  for (final double f in <double>[0.3, 0.5, 0.7]) {
+    final int y = (board.top + (board.bottom - board.top) * f).round();
+    for (final (int edge, int step) in <(int, int)>[
+      (board.left, -1),
+      (board.right, 1),
+    ]) {
+      int k = 0;
+      while (k < 8 && !px.tray(edge + step * k, y)) {
+        k++;
+      }
+      if (k == 8) continue;
+      int run = 0;
+      while (run < 200 && px.tray(edge + step * (k + run), y)) {
+        run++;
+      }
+      found.add(run);
+    }
+  }
+  if (found.length < 3) return null;
+  found.sort();
+  final int median = found[found.length ~/ 2];
+  return median < 4 ? null : median;
+}
+
+/// 2026-12-03 起的斜紋：寬度是格子的一成，騎在色塊外圍的格線上（兩側各一半），貼著盤面
+/// 邊緣的那段整條收在盤面裡面。
+///
+/// 看每個色塊外圍的每一段邊：沿著邊取中間六成，橫跨格線兩側各 4% 的那一條（貼著盤面邊緣的
+/// 那段改成往內 2%～8%）。斜紋一半黃一半黑，黃的超過一成五就算有斜紋；黃的不到 3%、又大半是
+/// 粉彩色（格子或縫）的算乾淨。外圍有斜紋、而且一段乾淨的都沒有的色塊才是獎勵色塊：旁邊的
+/// 色塊跟它相鄰的那幾段也有斜紋，通常別的邊是乾淨的。
+///
+/// 但被獎勵色塊包住的色塊每一段都跟它共用、全有斜紋；貼著盤面上緣的那段又常常讀不出乾淨
+/// （凸起的方塊上緣那條亮邊不是粉彩色，實機截圖約一半），所以三面被包住、靠著上緣的也會符合。
+/// 這種色塊排到最後挖的話，它的格子可能排在獎勵那格後面，連點兩下落在慶祝畫面上（review 指出）。
+/// 遊戲一次只有一個限時獎勵，符合的不只一個時只留有斜紋的段數最多的：包住別人的那塊，跟被包住的
+/// 共用的每一段兩邊都算到，外圍又還有自己的，一定比較多；一樣多就都留著（排到最後，跟以前一樣）。
+Set<int> _bonusRegionsOnTiles(_Pixels px, MeowdokuBoard board) {
+  final int n = board.size;
+  int line(List<int> centers, int i, int first, int last) => i == 0
+      ? first
+      : i == n
+      ? last
+      : (centers[i - 1] + centers[i]) ~/ 2;
+  final Map<int, int> taped = <int, int>{}, clear = <int, int>{};
+  void look(int region, {required bool vertical, required int at, required int from, required int to, required int a, required int b}) {
+    int yellow = 0, pastel = 0, total = 0;
+    final int span = to - from;
+    for (int t = from + (span * 0.2).round(); t <= to - (span * 0.2).round(); t += 2) {
+      for (int d = a; d <= b; d++) {
+        final int x = vertical ? at + d : t, y = vertical ? t : at + d;
+        total++;
+        if (px.primaryYellow(x, y)) {
+          yellow++;
+        } else if (px.tint(x, y)) {
+          pastel++;
+        }
+      }
+    }
+    if (total == 0) return;
+    if (yellow * 100 >= total * 15) {
+      taped[region] = (taped[region] ?? 0) + 1;
+    } else if (yellow * 100 < total * 3 && pastel * 2 >= total) {
+      clear[region] = (clear[region] ?? 0) + 1;
+    }
+  }
+
+  for (int r = 0; r < n; r++) {
+    final int y0 = line(board.rowCenters, r, board.top, board.bottom);
+    final int y1 = line(board.rowCenters, r + 1, board.top, board.bottom);
+    final int h = y1 - y0, near = (h * 0.04).round();
+    for (int c = 0; c < n; c++) {
+      final int x0 = line(board.colCenters, c, board.left, board.right);
+      final int x1 = line(board.colCenters, c + 1, board.left, board.right);
+      final int w = x1 - x0, nearX = (w * 0.04).round();
+      final int region = board.regions[r][c];
+      // 上、下：橫跨格線各 4%；盤面邊緣那段往內 2%～8%。
+      if (r == 0) {
+        look(region, vertical: false, at: y0, from: x0, to: x1, a: (h * 0.02).round(), b: (h * 0.08).round());
+      } else if (board.regions[r - 1][c] != region) {
+        look(region, vertical: false, at: y0, from: x0, to: x1, a: -near, b: near);
+      }
+      if (r == n - 1) {
+        look(region, vertical: false, at: y1, from: x0, to: x1, a: -(h * 0.08).round(), b: -(h * 0.02).round());
+      } else if (board.regions[r + 1][c] != region) {
+        look(region, vertical: false, at: y1, from: x0, to: x1, a: -near, b: near);
+      }
+      if (c == 0) {
+        look(region, vertical: true, at: x0, from: y0, to: y1, a: (w * 0.02).round(), b: (w * 0.08).round());
+      } else if (board.regions[r][c - 1] != region) {
+        look(region, vertical: true, at: x0, from: y0, to: y1, a: -nearX, b: nearX);
+      }
+      if (c == n - 1) {
+        look(region, vertical: true, at: x1, from: y0, to: y1, a: -(w * 0.08).round(), b: -(w * 0.02).round());
+      } else if (board.regions[r][c + 1] != region) {
+        look(region, vertical: true, at: x1, from: y0, to: y1, a: -nearX, b: nearX);
+      }
+    }
+  }
+  final Map<int, int> candidates = <int, int>{
+    for (final MapEntry<int, int> e in taped.entries)
+      if ((clear[e.key] ?? 0) == 0) e.key: e.value,
+  };
+  if (candidates.isEmpty) return const <int>{};
+  final int most = candidates.values.reduce(math.max);
+  return <int>{
+    for (final MapEntry<int, int> e in candidates.entries)
+      if (e.value == most) e.key,
+  };
 }
