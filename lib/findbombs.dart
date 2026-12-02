@@ -102,21 +102,42 @@ MeowdokuBoard readFindBombsBoard(
 
   // ── 2. 格線：整欄（整列）平均亮度比左右兩側都暗的位置 ──
   // 平均量不出來時改成逐點投票再量一次（見 [_valleyVotes]）。
-  final _Grid? cols =
+  _Grid? cols =
       _fitGridEither(_profile(px, xs, ys, columns: true), xs.start) ??
       _fitGridByVotes(px, xs, ys, columns: true);
-  final _Grid? rows =
+  _Grid? rows =
       _fitGridEither(_profile(px, xs, ys, columns: false), ys.start) ??
       _fitGridByVotes(px, xs, ys, columns: false);
   if (cols == null || rows == null) {
     throw const FindBombsReadException(FindBombsReadFailure.gridMismatch);
   }
+  // 兩軸格數不同時，兩軸都把每種量法各量一次，取兩軸都量得到的最大格數（同一個格數取先試的
+  // 量法）。盤面是正方形，兩軸格數一定一樣；量錯多半是一軸只對到每隔一條的線、格數變一半：
+  // 新畫法的橫線在窄窗口下很淺，作者 Sony 上第 164 關（8×8 開局）的截圖窄窗口只量到 4 條
+  // 橫線，「4 格」只靠一條落在它格線之間、深 12.1 的谷擋下（[_kMinDip] 是 12）；截圖暗 5% 或彩度
+  // 少一成它就不算谷了，讀成 4 行、8 列
+  // （懸浮球自己的截圖就是這樣）。寬窗口量得到全部 7 條。
   if (cols.n != rows.n) {
-    throw FindBombsReadException(
-      FindBombsReadFailure.gridMismatch,
-      found: cols.n,
-      expected: rows.n,
-    );
+    final List<_Grid> allCols = _allGridFits(px, xs, ys, columns: true);
+    final List<_Grid> allRows = _allGridFits(px, xs, ys, columns: false);
+    _Grid? agreedCols, agreedRows;
+    for (final _Grid c in allCols) {
+      for (final _Grid r in allRows) {
+        if (c.n == r.n && (agreedCols == null || c.n > agreedCols.n)) {
+          agreedCols = c;
+          agreedRows = r;
+        }
+      }
+    }
+    if (agreedCols == null || agreedRows == null) {
+      throw FindBombsReadException(
+        FindBombsReadFailure.gridMismatch,
+        found: cols.n,
+        expected: rows.n,
+      );
+    }
+    cols = agreedCols;
+    rows = agreedRows;
   }
   final int n = rows.n;
 
@@ -790,6 +811,36 @@ _Grid? _fitGridByVotes(
 _Grid? _fitGridEither(List<double> profile, int offset) =>
     _fitGrid(profile, offset, _narrowWindow(profile.length)) ??
     _fitGrid(profile, offset, _wideWindow(profile.length));
+
+/// 一軸用每種量法各找一次格線，照試的順序：平均亮度（窄、寬窗口）、逐點投票（窄、寬）。
+/// 量不到的不列。兩軸格數對不上時用（見 [readFindBombsBoard]）。
+List<_Grid> _allGridFits(
+  _Pixels px,
+  _Span xs,
+  _Span ys, {
+  required bool columns,
+}) {
+  final _Span along = columns ? xs : ys;
+  final Set<int> windows = <int>{
+    _narrowWindow(along.length),
+    _wideWindow(along.length),
+  };
+  final List<double> mean = _profile(px, xs, ys, columns: columns);
+  final List<_Grid> found = <_Grid>[];
+  for (final int r in windows) {
+    final _Grid? grid = _fitGrid(mean, along.start, r);
+    if (grid != null) found.add(grid);
+  }
+  for (final int r in windows) {
+    final _Grid? grid = _fitGrid(
+      _valleyVotes(px, xs, ys, columns: columns, r: r),
+      along.start,
+      r,
+    );
+    if (grid != null) found.add(grid);
+  }
+  return found;
+}
 
 int _narrowWindow(int length) => math.max(6, (length * 0.006).round());
 

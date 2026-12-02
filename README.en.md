@@ -312,7 +312,10 @@ What differs on the board drawn since 2026-12-03:
   it is fainter too, so those dips got deep enough to pass as grid lines and the cells couldn't be
   counted (the author hit this on level 154 on the Sony; crosses alone, with nothing flat, still read).
   A gap runs the whole length of a line while a cross's dark rim only covers the cross's own pixels, so
-  their vote counts are far apart
+  their vote counts are far apart. If the two axes come out with different sizes, every method is run
+  on both axes and the largest size found on both is taken: on the new board the horizontal lines are
+  shallow with the narrow look-around and may only match every other line, halving the size (level 164,
+  8×8, read as "4 rows, 8 columns" on the author's Sony)
 - **Splitting the regions**: when not a single black thick line is found, colours decide. Four points
   in the lower half of each cell are sampled (12% in from the left and right at 78% height, 30% and 70%
   across at 85%): a raised tile's face shades from light to dark down to about 65% of the cell, while a
@@ -389,8 +392,8 @@ Verified for the 2026-12-03 board (same emulator, same screen settings):
   lit and after the bonus monster was dug; a fresh 10×10 (bonus region in the bottom-left corner); a
   fresh 11×11 daily challenge (bonus region along the right edge); the 4×4 tutorial; and 16:9 normal and
   with the X-ray Eye lit. With the 32 old-board screenshots, 43 in all, read correctly as they are,
-  rescaled by 0.8–1.5 (323 cases), converted to P3, and rescaled plus P3 (44 screenshots and 332 cases
-  since the vote case below was added)
+  rescaled by 0.8–1.5 (323 cases), converted to P3, and rescaled plus P3 (46 screenshots and 350 cases
+  since the three below for voting and for mismatched axes were added)
 - Synthetic tests: boards drawn the new way (tray, raised and flat tiles, white and blue crosses,
   stripes on the grid lines, raised item button), 4–6 and 8–12 cells, dpr 2–4. Each of the five
   changes (the wider look-around, comparing colours with shade removed, the new bonus search when there
@@ -404,7 +407,20 @@ Verified for the 2026-12-03 board (same emulator, same screen settings):
   colours) at dpr 2, 2.625 and 3.5 also fails without voting. The author's Sony screenshot has the
   ball's own error card over the bottom right (the overlay is cleared before a real capture), so it
   can't be used as a case
-- Not done yet: Solve + Fill end to end on the new board (neither on the emulator nor on the phone)
+- Mismatched axes: on the author's Sony, level 164 (a fresh 8×8) was read as "4 rows, 8 columns", yet
+  the author's system screenshot taken afterwards reads correctly — the narrow look-around finds only 4
+  horizontal lines, and "4" is turned down by just one of them: it falls between the lines of a 4-cell
+  grid, so it counts as an extra dip, and it is 12.1 deep while a dip has to be 12 to count. With the
+  same screenshot 5% darker it drops under 12 and no longer counts, and the other three make a 4-cell
+  grid; gamma 1.1 or a tenth less saturation do the same, all reading as 4 rows, 8 columns;
+  the ball's own capture isn't saved, so what differed then can't be told. Find Bombs keeps the
+  original and the 5% darker copy (v4_sony_l164, v4_sony_l164_dim); without this step the darker one is
+  misread at 5 scales. The synthetic boards' horizontal lines are deeper than on the phone, so they
+  can't reproduce it
+- On the phone: on 2026-12-03 the author played a few levels on the Sony and solved them with the ball;
+  most went fine (including boards after using the radar), and level 164 was misread once (above)
+- Not confirmed yet: Fill on the new board (this report was about Solve); Solve + Fill on the new board
+  haven't been run on the emulator either
 
 ## Before you use it
 
