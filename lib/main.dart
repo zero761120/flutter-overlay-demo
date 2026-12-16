@@ -954,14 +954,14 @@ class _FloatingBallState extends State<FloatingBall>
 
   /// 截圖、辨識、解題。解題與「幫點」共用。
   ///
-  /// [front] 是截圖前問到的前景 App：找炸彈的話用它的辨識，其餘（含問不到）照舊當成
-  /// MeowDoku。不兩種都試：兩邊的畫面風格相反，拿錯的辨識去讀只會得到「找不到盤面」，
+  /// [front] 是截圖前問到的前景 App：找炸彈（含它的測試包）的話用它的辨識，其餘（含問不到）
+  /// 照舊當成 MeowDoku。不兩種都試：兩邊的畫面風格相反，拿錯的辨識去讀只會得到「找不到盤面」，
   /// 而照前景選，錯誤訊息才能針對那款遊戲講。
   ///
   /// 呼叫前視窗可以是展開的面板或解答小卡，回來時一律停在 switching（什麼都不畫），
   /// 呼叫端要負責把它換成別的形態。
   Future<_Solved> _captureAndSolve(String? front) async {
-    final bool findBombs = front == kFindBombsPackage;
+    final bool findBombs = isFindBombsPackage(front);
     final AppLocalizations l10n = _l10n;
     // 面板與球都會被拍進去，而面板正好壓在盤面那個高度。展開時視窗是全螢幕、錨在
     // (0,0)，切到「什麼都不畫」就是一整片透明——直接拍，省掉先收合再拍那一輪搬移。

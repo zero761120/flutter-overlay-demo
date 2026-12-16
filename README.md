@@ -188,7 +188,8 @@ UiAutomation，而 Android 在它連著的期間**暫停所有無障礙服務**�
 
 ## 解題：找炸彈
 
-找炸彈（`com.zinnia.games.findbombs`）的規則跟貓咪在哪裡一樣：N×N 分成 N 個色塊，每排、每直排、
+找炸彈（`com.zinnia.games.findbombs`，套件名後面多一段的變體也算，例如它的測試包
+`….findbombs.test`）的規則跟貓咪在哪裡一樣：N×N 分成 N 個色塊，每排、每直排、
 每個色塊各藏一隻炸彈怪，八方向都不相鄰。所以解題與幫點的規劃直接共用上面那套，不同的只有怎麼
 從畫面讀出盤面（`lib/findbombs.dart`）。
 

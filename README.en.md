@@ -249,7 +249,8 @@ enter the next level and press the top-left back button there.
 
 ## Solving Find Bombs
 
-Find Bombs (`com.zinnia.games.findbombs`) has the same rules as MeowDoku: an N×N board split into N
+Find Bombs (`com.zinnia.games.findbombs`, or a variant with one more segment such as its test build
+`….findbombs.test`) has the same rules as MeowDoku: an N×N board split into N
 regions, one bomb monster in every row, every column and every region, and no two touching, not
 even diagonally. So solving and planning the Fill reuse the MeowDoku code above; only reading the
 board off the screen is different (`lib/findbombs.dart`).

@@ -858,6 +858,21 @@ void main() {
     });
   });
 
+  test('前景是不是找炸彈：正式的套件名和後面多一段的變體都算，只是開頭一樣的不算', () {
+    expect(isFindBombsPackage('com.zinnia.games.findbombs'), isTrue);
+    expect(isFindBombsPackage('com.zinnia.games.findbombs.test'), isTrue);
+    expect(isFindBombsPackage('com.zinnia.games.findbombs.dev'), isTrue);
+    expect(isFindBombsPackage('com.zinnia.games.findbombs2'), isFalse);
+    expect(isFindBombsPackage('com.zinnia.games'), isFalse);
+    expect(isFindBombsPackage('com.android.chrome'), isFalse);
+    expect(isFindBombsPackage(''), isFalse);
+    expect(
+      isFindBombsPackage(null),
+      isFalse,
+      reason: '問不到前景 App 時照舊當成 MeowDoku',
+    );
+  });
+
   test('幫點中途停止的訊息：找炸彈說「挖」，貓咪在哪裡照舊說「放」', () {
     final AppLocalizations zh = lookupAppLocalizations(const Locale('zh'));
     final AppLocalizations en = lookupAppLocalizations(const Locale('en'));

@@ -24,8 +24,15 @@ import 'dart:typed_data';
 
 import 'meowdoku.dart';
 
-/// 找炸彈的套件名。前景是它時改用這裡的辨識。
+/// 找炸彈的套件名。前景是它時改用這裡的辨識（見 [isFindBombsPackage]）。
 const String kFindBombsPackage = 'com.zinnia.games.findbombs';
+
+/// 前景 App 是不是找炸彈：正式的套件名，或後面再多一段的變體（它的除錯版和測試包是
+/// `com.zinnia.games.findbombs.test`，畫面跟正式版是同一份程式畫的）。要接著一個點才算，
+/// 名字只是開頭一樣的別款 App 不算；問不到前景 App（null）也不算。
+bool isFindBombsPackage(String? package) =>
+    package == kFindBombsPackage ||
+    (package != null && package.startsWith('$kFindBombsPackage.'));
 
 enum FindBombsReadFailure {
   /// 找不到盤面：還沒按「開始」（盤面是灰色的）、上面蓋著彈窗，或不在關卡畫面。
