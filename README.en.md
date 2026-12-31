@@ -340,7 +340,9 @@ What differs on the board drawn since 2026-12-03:
   more than one region counts, only the one with the most striped edges is kept (the enclosing one
   never has fewer; on a tie both are kept and dug last, as before)
 - **Item mode**: pixels per dp come from the width of the tray showing around the board (6dp,
-  including its thin light edge). The item buttons are raised now, and a lit one shades from light to
+  including its thin light edge; since 2026-12-31 it is 14dp on phones where the cells would reach
+  into the back gesture's strips, and moved in — told apart by its share of the board's width, wide from 3% up, and the scan
+  moves down by the same 14dp). The item buttons are raised now, and a lit one shades from light to
   deep yellow; its top, 255,229,102, has a blue channel of 122 in a screenshot left in Display P3, above
   the stripes' threshold — and the scan covers the top of the button. There are no cells in that band,
   so only there the blue channel may go up to 125 and the green to 240. The yellowest cell colour in sRGB,
@@ -420,8 +422,8 @@ Verified for the 2026-12-03 board (same emulator, same screen settings):
   can't reproduce it
 - On the phone: on 2026-12-03 the author played a few levels on the Sony and solved them with the ball;
   most went fine (including boards after using the radar), and level 164 was misread once (above)
-- Not confirmed yet: Fill on the new board (this report was about Solve); Solve + Fill on the new board
-  haven't been run on the emulator either
+- Device: 2026-12-31, Solve + Fill on the Sony with Find Bombs' test build (level 16, 9×9, 14dp of
+  tray): refused while the eye was on; once it was off, all 9 dug in one go without losing a heart
 
 ## Before you use it
 

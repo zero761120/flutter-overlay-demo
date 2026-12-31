@@ -357,6 +357,7 @@ class TileBoard {
     this.left = 42,
     this.top = 721,
     double? size,
+    this.tray = 6,
   }) : size = size ?? 1012;
 
   final List<List<int>> regions;
@@ -364,6 +365,10 @@ class TileBoard {
   final double left;
   final double top;
   final double size;
+
+  /// 托盤露出幾 dp：6，或用手勢返回的手機上的 14（2026-12-31 起，格子縮進來，[left]、[top]、
+  /// [size] 都是格子的）。
+  final double tray;
 
   int get n => regions.length;
   double get cell => size / n;
@@ -383,7 +388,7 @@ class TileBoard {
   List<int> tint(int r, int c) => kTints[regions[r][c] % kTints.length];
 
   void draw(Screen s) {
-    final double t = 6 * dpr;
+    final double t = tray * dpr;
     s.fill((left - t).round(), (top - t).round(), (left + size + t).round(), (top + size + t).round(), kTrayEdge);
     s.fill((left - t + dpr).round(), (top - t + dpr).round(), (left + size + t - dpr).round(), (top + size + t - dpr).round(), kTray);
     for (int r = 0; r < n; r++) {
@@ -473,11 +478,13 @@ class TileBoard {
     }
   }
 
-  /// 立體的道具鈕，亮起時：表面（盤面下方 58～110dp）上淺下深的黃，底下一條深色的厚度。
-  void litButton(Screen s, {List<int> topColor = kLitTop, List<int> bottomColor = kYellow}) {
+  /// 立體的道具鈕，亮起時：表面（盤面下方 [from]～[from]＋52dp；寬托盤再往下 14dp）上淺下深的黃，
+  /// 底下一條深色的厚度。
+  void litButton(Screen s, {List<int> topColor = kLitTop, List<int> bottomColor = kYellow, double from = 58}) {
     final int x0 = (left + size * 0.66).round(), x1 = (left + size * 0.9).round();
-    final int faceTop = (top + size + 58 * dpr).round(), faceBottom = (top + size + 110 * dpr).round();
-    s.fill(x0, faceTop + (4 * dpr).round(), x1, (top + size + 114 * dpr).round(), const <int>[15, 14, 18]);
+    final double at = tray > 6 ? from + tray : from;
+    final int faceTop = (top + size + at * dpr).round(), faceBottom = (top + size + (at + 52) * dpr).round();
+    s.fill(x0, faceTop + (4 * dpr).round(), x1, (top + size + (at + 56) * dpr).round(), const <int>[15, 14, 18]);
     for (int yy = faceTop; yy < faceBottom; yy++) {
       s.fill(x0, yy, x1, yy + 1, mix(topColor, bottomColor, (yy - faceTop) / (faceBottom - faceTop)));
     }
@@ -1076,6 +1083,55 @@ void main() {
         ),
         isTrue,
       );
+    });
+
+    test('寬托盤（用手勢返回的手機，14dp）：盤面照讀，道具鈕的掃描範圍跟著往下 14dp', () {
+      // 螢幕寬、密度，格子從離邊 30dp 開始：作者的 Sony、360dp 寬的手機、dpr 4 的
+      for (final (double wide, double dpr) in <(double, double)>[(1096, 2.625), (1080, 3), (1440, 4)]) {
+        for (final List<List<int>> regions in <List<List<int>>>[parse(kSix), strips(10)]) {
+          final double left = 30 * dpr;
+          final TileBoard b = TileBoard(regions, dpr: dpr, left: left, top: 721, size: wide - 2 * left, tray: 14);
+          Screen paint(void Function(Screen s) extra) {
+            final Screen s = paintTiles(b, onto: Screen(width: wide.round(), height: 3200));
+            extra(s);
+            return s;
+          }
+
+          bool itemMode(Screen s) => findBombsItemModeOn(
+            s.pixels,
+            width: s.width,
+            height: s.height,
+            rowBytes: s.rowBytes,
+            board: read(s),
+          );
+
+          expectTileReads(b, onto: Screen(width: wide.round(), height: 3200));
+          expect(itemMode(paint((Screen s) {})), isFalse);
+          // 遊戲裡狀態列固定三行高，道具鈕實際在 76dp
+          expect(itemMode(paint((Screen s) => b.litButton(s, from: 76))), isTrue, reason: '$wide／$dpr');
+          // 掃描範圍只到 100dp，再下面的黃色不算（矮螢幕的導覽列從 121dp 開始）。密度照 6dp 算的話，
+          // Sony 的寬度上會多掃 29dp
+          expect(itemMode(paint((Screen s) => b.litButton(s, from: 102))), isFalse, reason: '$wide／$dpr');
+          expect(itemMode(paint((Screen s) => b.litButton(s, from: 121))), isFalse, reason: '$wide／$dpr');
+          // 上緣也跟著往下：離格子下緣 2～54dp 的黃色在範圍外
+          expect(itemMode(paint((Screen s) => b.litButton(s, from: -12))), isFalse, reason: '$wide／$dpr');
+        }
+      }
+    });
+
+    test('窄托盤（6dp）不會被當成寬的：掃描範圍照舊從盤面下方 40dp 開始', () {
+      for (final (double wide, double dpr) in <(double, double)>[(1096, 2.625), (1080, 3), (1440, 4)]) {
+        final double left = 16 * dpr;
+        final TileBoard b = TileBoard(strips(10), dpr: dpr, left: left, top: 721, size: wide - 2 * left);
+        final Screen s = paintTiles(b, onto: Screen(width: wide.round(), height: 3200));
+        // 只露出 2～54dp 的黃色：當成寬托盤的話從 54dp 才開始掃，就看不到了
+        b.litButton(s, from: 2);
+        expect(
+          findBombsItemModeOn(s.pixels, width: s.width, height: s.height, rowBytes: s.rowBytes, board: read(s)),
+          isTrue,
+          reason: '$wide／$dpr',
+        );
+      }
     });
   });
 }

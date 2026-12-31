@@ -7,7 +7,8 @@
 /// 畫面跟 MeowDoku 幾乎相反，那邊的辨識用不上。遊戲的盤面有兩種畫法，兩種都讀：
 /// - 2026-12-03 起：每格是一顆凸起的方塊（表面上亮下暗、下緣一條厚度），格子之間是那個顏色
 ///   自己的深色縫，**色塊之間沒有黑線**，只靠顏色分；已經找到炸彈怪的顏色整塊平貼下去（稍暗、
-///   沒有漸層）；盤面底下有一塊深色托盤，往外多 6dp。限時獎勵的斜紋是格子寬的一成，騎在
+///   沒有漸層）；盤面底下有一塊深色托盤，往外多 6dp（2026-12-31 起，格子會碰到
+///   螢幕兩側返回手勢的手機上是 14dp，格子往內縮讓開）。限時獎勵的斜紋是格子寬的一成，騎在
 ///   色塊外圍的格線上（貼著盤面邊緣的那段往內收）。
 /// - 之前：格子緊貼著畫，色塊交界是約 3dp 的近黑實線，色塊內的格線是 1dp、35% 不透明的深色
 ///   線；限時獎勵的斜紋鋪在色塊外圍那些格子的內側（2026-12-01 前是每一格各框一圈）。
@@ -306,6 +307,9 @@ MeowdokuBoard readFindBombsBoard(
 /// 在 16:9 的螢幕上從 121dp 就開始了（模擬器 1080×1920 量到；20:9 時遠得多）。版面是照
 /// dp 排的，所以範圍要用 dp 算、不能用盤面高度的比例——盤面在矮螢幕上會縮小，比例算出來
 /// 的範圍就掃進導覽列了。
+///
+/// 上面的距離都是托盤露出 6dp 時的。露出 14dp 時（[_kWideTrayDp]）格子四邊各縮進 14dp、其他東西
+/// 都沒動，所以從盤面下緣算起全部多 14dp，掃描範圍也往下移這麼多。
 bool findBombsItemModeOn(
   Uint8List rgba, {
   required int width,
@@ -315,8 +319,10 @@ bool findBombsItemModeOn(
 }) {
   final _Pixels px = _Pixels(rgba, rowBytes);
   final double dpr = _estimateDpr(px, board);
-  final int y0 = board.bottom + (40 * dpr).round();
-  final int y1 = math.min(height - 1, board.bottom + (100 * dpr).round());
+  final int? tray = _trayWidth(px, board);
+  final double inset = tray != null && _isWideTray(tray, board) ? _kWideTrayDp : 0;
+  final int y0 = board.bottom + ((inset + 40) * dpr).round();
+  final int y1 = math.min(height - 1, board.bottom + ((inset + 100) * dpr).round());
   int yellow = 0;
   for (int y = y0; y <= y1; y += 2) {
     for (
@@ -382,9 +388,11 @@ double _estimateDpr(_Pixels px, MeowdokuBoard board) {
   }
   final double width = (board.right - board.left).toDouble();
   if (widest < 4) {
-    // 沒有粗線：2026-12-03 起的畫法，改量盤面底下托盤露出的 6dp。
+    // 沒有粗線：2026-12-03 起的畫法，改量盤面底下托盤露出的寬度。
     final int? tray = _trayWidth(px, board);
-    return tray == null ? width / 385 : (tray / 6).clamp(width / 400, width / 250);
+    if (tray == null) return width / 385;
+    final double dp = _isWideTray(tray, board) ? _kWideTrayDp : _kTrayDp;
+    return (tray / dp).clamp(width / 400, width / 250);
   }
   // 反鋸齒的邊緣不夠黑、不會算進寬度，補半個像素。
   return ((widest + 0.5) / 3).clamp(width / 400, width / 250);
@@ -1200,8 +1208,18 @@ int _shadeless(int argb) {
 /// 差 38。取中間偏低。
 const int _kSameShadelessTolerance = 20;
 
+/// 托盤露出幾 dp。遊戲只有這兩種：平常 6；2026-12-31 起，格子會碰到螢幕兩側返回手勢的手機上 14
+/// （格子往內縮讓開；盤面本來就離邊夠遠的矮螢幕還是 6）。
+const double _kTrayDp = 6;
+const double _kWideTrayDp = 14;
+
+/// 是不是寬的那種托盤，看它佔盤面寬度的幾成：盤面約 280～390dp 寬，窄的佔 1.5%～2.1%，寬的
+/// （那時盤面約 300～390dp）佔 3.6%～4.7%。取中間的 3%。
+bool _isWideTray(int tray, MeowdokuBoard board) =>
+    tray > (board.right - board.left) * 0.03;
+
 /// 托盤露出幾個像素（[_estimateDpr] 用）：2026-12-03 起盤面底下有一塊深色托盤，比盤面往外多
-/// 6dp，最外圈還有一條細細的亮邊，一起算。從盤面左右兩邊、上中下三個高度往外量，取中位數；
+/// [_kTrayDp] 或 [_kWideTrayDp]，最外圈還有一條細細的亮邊，一起算。從盤面左右兩邊、上中下三個高度往外量，取中位數；
 /// 量到的盤面邊緣可能差幾個像素，所以先在 8px 內找托盤的起點。舊畫法沒有托盤，回 null。
 int? _trayWidth(_Pixels px, MeowdokuBoard board) {
   final List<int> found = <int>[];
